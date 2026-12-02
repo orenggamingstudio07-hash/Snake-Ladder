@@ -3,8 +3,10 @@ package com.snakeladder.game.service;
 import com.snakeladder.game.dto.CreateMatchRequest;
 import com.snakeladder.game.dto.DiceRollResultDto;
 import com.snakeladder.game.dto.GameMatchDto;
+import com.snakeladder.game.dto.MatchHistoryItemDto;
 import com.snakeladder.game.dto.MatchmakingResponseDto;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface GameService {
@@ -16,5 +18,11 @@ public interface GameService {
     GameMatchDto getMatch(UUID matchId);
     DiceRollResultDto rollDice(UUID matchId, UUID requestingPlayerId);
     DiceRollResultDto rollForBot(UUID matchId);
+    List<MatchHistoryItemDto> getPlayerMatchHistory(
+            UUID principalId,
+            UUID requestedPlayerId,
+            String partnerCode,
+            String operatorUserId
+    );
 }
 

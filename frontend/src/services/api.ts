@@ -8,6 +8,7 @@ import type {
   GameRoom,
   CreateMatchRequest,
   MatchmakingResponseDto,
+  MatchHistoryItemDto,
   OperatorWalletResponse,
 } from '../types';
 
@@ -168,6 +169,21 @@ export const cancelMatchmakingApi = async (ticketId: string): Promise<void> => {
 
 export const getMatchApi = async (matchId: string): Promise<any> => {
   const response = await apiClient.get(`/matches/${matchId}`);
+  return response.data;
+};
+
+export const getMatchHistoryApi = async (params?: {
+  playerId?: string | null;
+  partnerCode?: string | null;
+  operatorUserId?: string | null;
+}): Promise<MatchHistoryItemDto[]> => {
+  const query: Record<string, string> = {};
+  if (params?.playerId) query.playerId = params.playerId;
+  if (params?.partnerCode) query.partnerCode = params.partnerCode;
+  if (params?.operatorUserId) query.operatorUserId = params.operatorUserId;
+  const response = await apiClient.get<MatchHistoryItemDto[]>('/matches/history', {
+    params: query,
+  });
   return response.data;
 };
 

@@ -185,12 +185,20 @@ export const getPersistedMatchPlayerId = (matchId?: string | null): string | nul
   }
 };
 
-export const getRecordedMatchHistory = (): RecordedMatchHistoryItem[] => {
+const resolveHistoryStorageKey = (playerScopeKey?: string | null): string => {
+  const cleaned = playerScopeKey ? playerScopeKey.trim().replace(/[^a-zA-Z0-9_-]/g, '_') : '';
+  return cleaned ? `${HISTORY_STORAGE_KEY}_${cleaned}` : HISTORY_STORAGE_KEY;
+};
+
+export const getRecordedMatchHistory = (
+  playerScopeKey?: string | null
+): RecordedMatchHistoryItem[] => {
   if (typeof window === 'undefined' || !window.localStorage) {
     return [];
   }
   try {
-    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    const key = resolveHistoryStorageKey(playerScopeKey);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -201,7 +209,8 @@ export const getRecordedMatchHistory = (): RecordedMatchHistoryItem[] => {
 
 export const recordCompletedMatchHistory = (
   match: GameMatchDto,
-  localPlayerId?: string | null
+  localPlayerId?: string | null,
+  playerScopeKey?: string | null
 ): void => {
   if (typeof window === 'undefined' || !window.localStorage || !match?.id) {
     return;
@@ -228,9 +237,11 @@ export const recordCompletedMatchHistory = (
   };
 
   try {
-    const current = getRecordedMatchHistory().filter((item) => item.id !== entry.id);
+    const scope = playerScopeKey || localPlayerId;
+    const key = resolveHistoryStorageKey(scope);
+    const current = getRecordedMatchHistory(scope).filter((item) => item.id !== entry.id);
     const updated = [entry, ...current].slice(0, 25);
-    window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updated));
+    window.localStorage.setItem(key, JSON.stringify(updated));
   } catch {
     // Ignore storage quota issues
   }

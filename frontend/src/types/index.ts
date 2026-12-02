@@ -185,3 +185,16 @@ export interface WalletTransactionDto {
   createdAt: string;
 }
 
+export interface MatchHistoryItemDto {
+  matchId: string;
+  roundId: string;
+  roomName: string;
+  playersCount: number;
+  mode: 'Online' | 'Bot';
+  completedAt: string;
+  result: 'won' | 'lost';
+  bet: number;
+  win: number;
+  profitLoss: number;
+}
+

@@ -2,10 +2,12 @@ package com.snakeladder;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.snakeladder.game.dto.CreateMatchRequest;
+import com.snakeladder.game.dto.MatchHistoryItemDto;
 import com.snakeladder.game.dto.MatchmakingResponseDto;
 import com.snakeladder.game.entity.BoardDefinition;
 import com.snakeladder.game.entity.GameMatch;
 import com.snakeladder.game.entity.MatchPlayer;
+import com.snakeladder.game.enums.MatchStatus;
 import com.snakeladder.game.enums.TokenColor;
 import com.snakeladder.game.repository.BoardDefinitionRepository;
 import com.snakeladder.game.repository.GameMatchRepository;
@@ -18,6 +20,8 @@ import com.snakeladder.operator.dto.OperatorWalletResponse;
 import com.snakeladder.operator.service.GamotechWalletService;
 import com.snakeladder.room.entity.GameRoom;
 import com.snakeladder.room.repository.GameRoomRepository;
+import com.snakeladder.settlement.entity.Settlement;
+import com.snakeladder.settlement.enums.SettlementStatus;
 import com.snakeladder.settlement.repository.SettlementRepository;
 import com.snakeladder.user.entity.Player;
 import com.snakeladder.user.repository.PlayerRepository;
@@ -31,6 +35,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -229,5 +234,66 @@ class GameMatchmakingServiceTest {
                 () -> gameService.createBotMatch(human1.getId(), req)
         );
         assertTrue(refused.getMessage().contains("ERR-0011"));
+    }
+
+    @Test
+    @DisplayName("Returns separate MongoDB match history per player with accurate won/lost P&L")
+    void getPlayerMatchHistory_isolatesEachPlayersOwnCompletedMatches() {
+        UUID match1Id = UUID.randomUUID();
+        UUID match2Id = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        GameMatch match1 = GameMatch.builder()
+                .id(match1Id)
+                .room(classicRoom)
+                .roomId(classicRoom.getId())
+                .entryFee(new BigDecimal("50.00"))
+                .maxPlayers(2)
+                .status(MatchStatus.COMPLETED)
+                .winner(human1)
+                .winnerId(human1.getId())
+                .completedAt(now)
+                .build();
+
+        GameMatch match2 = GameMatch.builder()
+                .id(match2Id)
+                .room(classicRoom)
+                .roomId(classicRoom.getId())
+                .entryFee(new BigDecimal("100.00"))
+                .maxPlayers(2)
+                .status(MatchStatus.COMPLETED)
+                .winner(human2)
+                .winnerId(human2.getId())
+                .completedAt(now.minusSeconds(60))
+                .build();
+
+        MatchPlayer mp1 = MatchPlayer.builder().matchId(match1Id).playerId(human1.getId()).tokenColor(TokenColor.RED).turnOrder(1).build();
+        MatchPlayer mp2 = MatchPlayer.builder().matchId(match2Id).playerId(human2.getId()).tokenColor(TokenColor.BLUE).turnOrder(1).build();
+
+        when(matchPlayerRepository.findByPlayerIdOrderByCreatedAtDesc(human1.getId())).thenReturn(List.of(mp1));
+        when(matchPlayerRepository.findByPlayerIdOrderByCreatedAtDesc(human2.getId())).thenReturn(List.of(mp2));
+        when(matchRepository.findAllById(List.of(match1Id))).thenReturn(List.of(match1));
+        when(matchRepository.findAllById(List.of(match2Id))).thenReturn(List.of(match2));
+        when(settlementRepository.findByMatchIdIn(any())).thenReturn(List.of(
+                Settlement.builder().matchId(match1Id).winnerId(human1.getId()).prizeAmount(new BigDecimal("95.00")).status(SettlementStatus.COMPLETED).build(),
+                Settlement.builder().matchId(match2Id).winnerId(human2.getId()).prizeAmount(new BigDecimal("190.00")).status(SettlementStatus.COMPLETED).build()
+        ));
+        when(matchPlayerRepository.findByMatchIdIn(List.of(match1Id))).thenReturn(List.of(mp1));
+        when(matchPlayerRepository.findByMatchIdIn(List.of(match2Id))).thenReturn(List.of(mp2));
+        when(playerRepository.findAllById(any())).thenReturn(List.of(human1, human2));
+        when(roomRepository.findAllById(any())).thenReturn(List.of(classicRoom));
+
+        List<MatchHistoryItemDto> p1History = gameService.getPlayerMatchHistory(human1.getId(), null, null, null);
+        List<MatchHistoryItemDto> p2History = gameService.getPlayerMatchHistory(human2.getId(), null, null, null);
+
+        assertEquals(1, p1History.size());
+        assertEquals(match1Id, p1History.get(0).getMatchId());
+        assertEquals("won", p1History.get(0).getResult());
+        assertEquals(0, new BigDecimal("45.00").compareTo(p1History.get(0).getProfitLoss()));
+
+        assertEquals(1, p2History.size());
+        assertEquals(match2Id, p2History.get(0).getMatchId());
+        assertEquals("won", p2History.get(0).getResult());
+        assertEquals(0, new BigDecimal("90.00").compareTo(p2History.get(0).getProfitLoss()));
     }
 }

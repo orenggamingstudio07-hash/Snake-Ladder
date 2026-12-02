@@ -4,6 +4,7 @@ import com.snakeladder.auth.security.UserPrincipal;
 import com.snakeladder.game.dto.CreateMatchRequest;
 import com.snakeladder.game.dto.DiceRollResultDto;
 import com.snakeladder.game.dto.GameMatchDto;
+import com.snakeladder.game.dto.MatchHistoryItemDto;
 import com.snakeladder.game.dto.MatchmakingResponseDto;
 import com.snakeladder.game.service.GameService;
 import jakarta.validation.Valid;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -54,6 +56,16 @@ public class GameController {
     public ResponseEntity<Void> cancelMatchmaking(@PathVariable UUID ticketId) {
         gameService.cancelMatchmaking(ticketId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/history")
+    public ResponseEntity<List<MatchHistoryItemDto>> getMatchHistory(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) UUID playerId,
+            @RequestParam(required = false) String partnerCode,
+            @RequestParam(required = false) String operatorUserId) {
+        UUID principalId = principal != null ? principal.getId() : null;
+        return ResponseEntity.ok(gameService.getPlayerMatchHistory(principalId, playerId, partnerCode, operatorUserId));
     }
 
     @GetMapping("/{id}")

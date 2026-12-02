@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.snakeladder.game.dto.CreateMatchRequest;
 import com.snakeladder.game.dto.DiceRollResultDto;
 import com.snakeladder.game.dto.GameMatchDto;
+import com.snakeladder.game.dto.MatchHistoryItemDto;
 import com.snakeladder.game.dto.MatchPlayerDto;
 import com.snakeladder.game.dto.MatchmakingResponseDto;
 import com.snakeladder.game.dto.SettlementDto;
@@ -40,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
@@ -221,10 +223,34 @@ public class GameServiceImpl implements GameService {
         return Math.max(2, Math.min(4, count));
     }
 
-    private Player resolveHumanPlayer(UUID principalId, UUID requestedPlayerId, String playerName) {
+    private UUID resolveOperatorPlayerUuid(String partnerCode, String operatorUserId) {
+        String normalizedPartner = partnerCode != null && !partnerCode.isBlank()
+                ? partnerCode.trim().toUpperCase(Locale.ROOT)
+                : "DEFAULT";
+        String normalizedUser = operatorUserId.trim();
+        return UUID.nameUUIDFromBytes(
+                ("gamotech-operator:" + normalizedPartner + ":" + normalizedUser).getBytes(StandardCharsets.UTF_8)
+        );
+    }
+
+    private Player resolveHumanPlayer(
+            UUID principalId,
+            UUID requestedPlayerId,
+            String playerName,
+            OperatorContext operatorCtx
+    ) {
         if (principalId != null) {
             return playerRepository.findById(principalId)
                     .orElseThrow(() -> new IllegalArgumentException("Player not found: " + principalId));
+        }
+        if (operatorCtx != null && operatorCtx.userId() != null && !operatorCtx.userId().isBlank()) {
+            UUID operatorUuid = resolveOperatorPlayerUuid(operatorCtx.partnerCode(), operatorCtx.userId());
+            Optional<Player> existingOperator = playerRepository.findById(operatorUuid)
+                    .filter(p -> !p.isBot());
+            if (existingOperator.isPresent()) {
+                return existingOperator.get();
+            }
+            return createGuestPlayer(operatorUuid, playerName);
         }
         if (requestedPlayerId != null) {
             Optional<Player> existing = playerRepository.findById(requestedPlayerId)
@@ -257,9 +283,9 @@ public class GameServiceImpl implements GameService {
         GameRoom room = resolveRoom(request.getRoomId());
         BigDecimal entryFee = resolveEntryFee(request, room);
         int maxPlayers = resolveMaxPlayers(request, room);
-        Player humanPlayer = resolveHumanPlayer(humanPlayerId, request.getPlayerId(), request.getPlayerName());
-        TokenColor humanColor = request.getPreferredColor() != null ? request.getPreferredColor() : TokenColor.RED;
         OperatorContext operatorCtx = extractOperatorContext(request);
+        Player humanPlayer = resolveHumanPlayer(humanPlayerId, request.getPlayerId(), request.getPlayerName(), operatorCtx);
+        TokenColor humanColor = request.getPreferredColor() != null ? request.getPreferredColor() : TokenColor.RED;
 
         return buildAndStartMatch(
                 room,
@@ -275,9 +301,9 @@ public class GameServiceImpl implements GameService {
         GameRoom room = resolveRoom(request.getRoomId());
         BigDecimal entryFee = resolveEntryFee(request, room);
         int maxPlayers = resolveMaxPlayers(request, room);
-        Player humanPlayer = resolveHumanPlayer(humanPlayerId, request.getPlayerId(), request.getPlayerName());
-        TokenColor preferredColor = request.getPreferredColor() != null ? request.getPreferredColor() : TokenColor.RED;
         OperatorContext operatorCtx = extractOperatorContext(request);
+        Player humanPlayer = resolveHumanPlayer(humanPlayerId, request.getPlayerId(), request.getPlayerName(), operatorCtx);
+        TokenColor preferredColor = request.getPreferredColor() != null ? request.getPreferredColor() : TokenColor.RED;
 
         long waitMillis = request.getWaitSeconds() != null
                 ? Math.max(1000L, Math.min(15_000L, request.getWaitSeconds() * 1000L))
@@ -1135,6 +1161,140 @@ public class GameServiceImpl implements GameService {
                 .orElseGet(this::getDefaultLadders);
         cachedLadders = Collections.unmodifiableMap(loaded);
         return cachedLadders;
+    }
+
+    @Override
+    public List<MatchHistoryItemDto> getPlayerMatchHistory(
+            UUID principalId,
+            UUID requestedPlayerId,
+            String partnerCode,
+            String operatorUserId
+    ) {
+        UUID resolvedPlayerId = null;
+        if (principalId != null) {
+            resolvedPlayerId = principalId;
+        } else if (operatorUserId != null && !operatorUserId.isBlank()) {
+            resolvedPlayerId = resolveOperatorPlayerUuid(partnerCode, operatorUserId);
+        } else if (requestedPlayerId != null) {
+            resolvedPlayerId = requestedPlayerId;
+        }
+
+        if (resolvedPlayerId == null) {
+            return List.of();
+        }
+
+        List<MatchPlayer> participations = matchPlayerRepository.findByPlayerIdOrderByCreatedAtDesc(resolvedPlayerId);
+        if (participations.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> candidateMatchIds = participations.stream()
+                .map(MatchPlayer::getMatchId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .limit(50)
+                .toList();
+
+        List<GameMatch> completedMatches = new ArrayList<>();
+        for (GameMatch match : matchRepository.findAllById(candidateMatchIds)) {
+            if (match.getStatus() == MatchStatus.COMPLETED) {
+                completedMatches.add(match);
+            }
+        }
+        if (completedMatches.isEmpty()) {
+            return List.of();
+        }
+
+        completedMatches.sort((a, b) -> {
+            Instant timeA = a.getCompletedAt() != null ? a.getCompletedAt() : a.getCreatedAt();
+            Instant timeB = b.getCompletedAt() != null ? b.getCompletedAt() : b.getCreatedAt();
+            if (timeA == null && timeB == null) return 0;
+            if (timeA == null) return 1;
+            if (timeB == null) return -1;
+            return timeB.compareTo(timeA);
+        });
+
+        List<UUID> completedIds = completedMatches.stream().map(GameMatch::getId).toList();
+        Map<UUID, Settlement> settlementsByMatchId = new HashMap<>();
+        for (Settlement s : settlementRepository.findByMatchIdIn(completedIds)) {
+            if (s.getMatchId() != null) {
+                settlementsByMatchId.put(s.getMatchId(), s);
+            }
+        }
+
+        List<MatchPlayer> allMatchPlayers = matchPlayerRepository.findByMatchIdIn(completedIds);
+        Map<UUID, List<MatchPlayer>> playersByMatchId = new HashMap<>();
+        Set<UUID> playerIds = new HashSet<>();
+        for (MatchPlayer mp : allMatchPlayers) {
+            if (mp.getMatchId() != null) {
+                playersByMatchId.computeIfAbsent(mp.getMatchId(), k -> new ArrayList<>()).add(mp);
+            }
+            if (mp.getPlayerId() != null) {
+                playerIds.add(mp.getPlayerId());
+            }
+        }
+
+        Map<UUID, Player> playersById = new HashMap<>();
+        for (Player p : playerRepository.findAllById(playerIds)) {
+            playersById.put(p.getId(), p);
+        }
+
+        Set<UUID> roomIds = new HashSet<>();
+        for (GameMatch m : completedMatches) {
+            if (m.getRoomId() != null) {
+                roomIds.add(m.getRoomId());
+            }
+        }
+        Map<UUID, GameRoom> roomsById = new HashMap<>();
+        for (GameRoom r : roomRepository.findAllById(roomIds)) {
+            roomsById.put(r.getId(), r);
+        }
+
+        List<MatchHistoryItemDto> history = new ArrayList<>(completedMatches.size());
+        for (GameMatch match : completedMatches) {
+            List<MatchPlayer> matchPlayers = playersByMatchId.getOrDefault(match.getId(), List.of());
+            int playersCount = match.getMaxPlayers() != null
+                    ? match.getMaxPlayers()
+                    : Math.max(2, matchPlayers.size());
+            long humanCount = matchPlayers.stream()
+                    .map(mp -> playersById.get(mp.getPlayerId()))
+                    .filter(p -> p != null && !p.isBot())
+                    .count();
+            String mode = humanCount > 1 ? "Online" : "Bot";
+
+            GameRoom room = match.getRoomId() != null ? roomsById.get(match.getRoomId()) : null;
+            BigDecimal bet = match.getEntryFee() != null
+                    ? match.getEntryFee().setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            Settlement settlement = settlementsByMatchId.get(match.getId());
+            BigDecimal prizeAmount = (settlement != null && settlement.getPrizeAmount() != null)
+                    ? settlement.getPrizeAmount().setScale(2, RoundingMode.HALF_UP)
+                    : calculateFinancials(match, room, playersCount).prizeAmount();
+
+            boolean isWinner = resolvedPlayerId.equals(match.getWinnerId());
+            BigDecimal win = isWinner ? prizeAmount : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal profitLoss = isWinner
+                    ? win.subtract(bet).setScale(2, RoundingMode.HALF_UP)
+                    : bet.negate().setScale(2, RoundingMode.HALF_UP);
+
+            String roomName = room != null && room.getName() != null ? room.getName() : "Classic";
+            String rawId = match.getId().toString().replace("-", "").toUpperCase(Locale.ROOT);
+            String roundId = "SL-" + rawId.substring(0, Math.min(6, rawId.length()));
+
+            history.add(MatchHistoryItemDto.builder()
+                    .matchId(match.getId())
+                    .roundId(roundId)
+                    .roomName(roomName)
+                    .playersCount(playersCount)
+                    .mode(mode)
+                    .completedAt(match.getCompletedAt() != null ? match.getCompletedAt() : match.getCreatedAt())
+                    .result(isWinner ? "won" : "lost")
+                    .bet(bet)
+                    .win(win)
+                    .profitLoss(profitLoss)
+                    .build());
+        }
+        return history;
     }
 
     private Map<Integer, Integer> getDefaultSnakes() {

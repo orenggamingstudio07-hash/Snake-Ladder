@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   GameScreenLayout,
@@ -8,7 +8,13 @@ import {
   GameNavigation,
 } from '../components/common';
 import { GameRulesModal } from '../components/GameRulesModal';
-import { getRecordedMatchHistory } from '../utils/matchFinancials';
+import { getMatchHistoryApi } from '../services/api';
+import { useAuthStore } from '../store/useAuthStore';
+import { useOperatorStore } from '../store/useOperatorStore';
+import {
+  getOrCreateGuestPlayerId,
+  getRecordedMatchHistory,
+} from '../utils/matchFinancials';
 import { formatRupees } from '../utils/platformBridge';
 
 interface MatchHistoryItem {
@@ -23,50 +29,72 @@ interface MatchHistoryItem {
   profitLoss: number;
 }
 
-const mockHistory: MatchHistoryItem[] = [
-  {
-    id: 'RD-9142',
-    roomName: 'Classic',
-    playersCount: 3,
-    date: '25 Jan 2026',
-    result: 'won',
-    bet: 50,
-    win: 142.5,
-    profitLoss: 92.5,
-  },
-  {
-    id: 'RD-8831',
-    roomName: 'Pro',
-    playersCount: 4,
-    date: '24 Jan 2026',
-    result: 'lost',
-    bet: 100,
-    win: 0,
-    profitLoss: -100,
-  },
-  {
-    id: 'RD-7419',
-    roomName: 'Beginner',
-    playersCount: 2,
-    date: '23 Jan 2026',
-    result: 'won',
-    bet: 20,
-    win: 38,
-    profitLoss: 18,
-  },
-];
-
 /**
  * Hand-Crafted Wooden History Screen
- * Directly reproduces the reference design in media_1795181544016_defede02.jpg
+ * Fetches per-player completed match history stored in MongoDB.
  */
 export const HistoryPage: React.FC = () => {
   const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const operatorSession = useOperatorStore((s) => s.session);
   const [isRulesOpen, setIsRulesOpen] = useState(false);
-  const [historyItems] = useState<MatchHistoryItem[]>(() => {
-    const recorded = getRecordedMatchHistory();
-    return recorded.length > 0 ? recorded : mockHistory;
-  });
+  const [historyItems, setHistoryItems] = useState<MatchHistoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const guestId =
+      !user?.id && !operatorSession?.userId ? getOrCreateGuestPlayerId() : null;
+    const playerScopeKey = user?.id
+      ? `user_${user.id}`
+      : operatorSession?.userId
+        ? `op_${operatorSession.partnerCode || 'DEFAULT'}_${operatorSession.userId}`
+        : guestId;
+
+    const loadHistory = async () => {
+      setIsLoading(true);
+      try {
+        const rows = await getMatchHistoryApi({
+          playerId: user?.id || guestId,
+          partnerCode: operatorSession?.partnerCode || null,
+          operatorUserId: operatorSession?.userId || null,
+        });
+        if (!active) return;
+
+        const mapped: MatchHistoryItem[] = rows.map((row) => ({
+          id: row.roundId,
+          roomName: row.roomName || 'Classic',
+          playersCount: row.playersCount,
+          mode: row.mode,
+          date: row.completedAt
+            ? new Date(row.completedAt).toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })
+            : '',
+          result: row.result === 'won' ? 'won' : 'lost',
+          bet: Number(row.bet) || 0,
+          win: Number(row.win) || 0,
+          profitLoss: Number(row.profitLoss) || 0,
+        }));
+        setHistoryItems(mapped);
+      } catch {
+        if (!active) return;
+        // Fallback only to this specific player's local cache if backend is unreachable
+        setHistoryItems(getRecordedMatchHistory(playerScopeKey));
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void loadHistory();
+    return () => {
+      active = false;
+    };
+  }, [user?.id, operatorSession?.partnerCode, operatorSession?.userId]);
 
   return (
     <GameScreenLayout
@@ -98,7 +126,13 @@ export const HistoryPage: React.FC = () => {
         >
           {/* Table Content */}
           <div className="min-h-[260px] sm:min-h-[300px] flex flex-col justify-start">
-            {historyItems.length === 0 ? (
+            {isLoading ? (
+              <div className="my-auto py-16 text-center">
+                <span className="font-display font-bold text-base sm:text-lg text-[#3D1E0B]">
+                  Loading match history...
+                </span>
+              </div>
+            ) : historyItems.length === 0 ? (
               <div className="my-auto py-16 text-center">
                 <span className="font-display font-bold text-base sm:text-lg text-[#3D1E0B]">
                   No games played yet

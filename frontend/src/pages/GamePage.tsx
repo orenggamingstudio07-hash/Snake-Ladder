@@ -836,7 +836,14 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
 
       if (completedEmittedRef.current !== effectiveMatch.id) {
         completedEmittedRef.current = effectiveMatch.id;
-        recordCompletedMatchHistory(effectiveMatch, myPlayerId);
+        const authUser = useAuthStore.getState().user;
+        const opSession = useOperatorStore.getState().session;
+        const playerScopeKey = authUser?.id
+          ? `user_${authUser.id}`
+          : opSession?.userId
+            ? `op_${opSession.partnerCode || 'DEFAULT'}_${opSession.userId}`
+            : myPlayerId || null;
+        recordCompletedMatchHistory(effectiveMatch, myPlayerId, playerScopeKey);
 
         if (
           financials.isWinner &&
