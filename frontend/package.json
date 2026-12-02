@@ -16,7 +16,6 @@
     "lucide-react": "^1.16.0",
     "motion": "^12.4.7",
     "react": "^19.3.1",
-    "react-dice-complete": "^2.3.2",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.1.5",
     "sockjs-client": "^1.6.1",
