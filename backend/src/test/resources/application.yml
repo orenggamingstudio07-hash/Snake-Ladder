@@ -1,0 +1,21 @@
+server:
+  port: 0
+
+spring:
+  data:
+    mongodb:
+      uri: ${MONGODB_TEST_URI:mongodb://localhost:27017/snakeladder_test}
+      auto-index-creation: true
+
+app:
+  version: 1.0.0-test
+  game:
+    commission-rate: 0.05
+  cors:
+    allowed-origins: "*"
+  jwt:
+    secret: ${JWT_TEST_SECRET:0000000000000000000000000000000000000000000000000000000000000000}
+    access-token-expiration-ms: 900000
+    refresh-token-expiration-ms: 604800000
+    cookie-secure: false
+    cookie-same-site: Lax

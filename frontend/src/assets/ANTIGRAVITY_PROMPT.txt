@@ -1,0 +1,30 @@
+You are continuing an EXISTING Snake & Ladder React + Spring Boot project at E:\Snake&Ladder. Do not recreate or reinitialize it.
+
+GOAL: Make the actual Snake & Ladder game board mobile-perfect, using the attached independent assets. Implement working React components that layer the board, snakes, ladders, and four colored player tokens correctly. Also reuse the included jungle UI assets where appropriate.
+
+FIRST: Inspect existing frontend routing, game components, styles, API types, websocket and backend game-state DTOs. Inspect the actual assets under frontend/src/assets and the sample mapping file. Do not assume any missing functionality has already been implemented.
+
+ASSETS (relative to frontend/src/assets):
+- game-board/board/board_100_cells.png (1200x1200, 100 square numbered zigzag board)
+- game-board/snakes/snake_green.png, snake_red.png, snake_blue.png, snake_purple.png (also SVG options)
+- game-board/ladders/ladder_wooden.png and ladder_golden.png (also SVG options)
+- game-board/tokens/token_red.png, token_green.png, token_blue.png, token_yellow.png
+- game-board/config/sample_board_mapping.json (ONLY local dev sample)
+- game-board/config/board_layout_reference.json
+- backgrounds/jungle_game_background.png
+- branding/start_screen_logo.png
+- decorations/ and avatars/ and ui/ have additional theme assets.
+
+IMPLEMENT:
+1. GameBoard: use a relative square wrapper width:min(100%, available space), aspect-ratio:1, with board image width/height 100% object-fit:fill only inside its inherently square container. Center it horizontally. Avoid screen overflow at 320, 360, 390, 430px mobile widths.
+2. SnakeOverlay and LadderOverlay: separate layers above board but below tokens. Prefer a single SVG overlay with viewBox='0 0 1200 1200', width/height 100%, pointer-events:none and preserveAspectRatio='xMidYMid meet'. The assets should use transparent PNG/SVG images, not full screenshot replacement. Align snake heads to higher square and tails to lower square; ladder base to lower square and top to higher square. For curved long snakes, do not blindly rotate a straight PNG and claim precise alignment; implement configurable SVG paths or transform anchor points and visually verify each overlay.
+3. PlayerToken: place tokens using square centers computed from the 10x10 zigzag coordinates. 1 is bottom-left, 10 bottom-right, 11 on row above at right, 20 on left, and 100 top-left. Position 0 is in an off-board start area. Offset tokens in same square so all stay visible.
+4. Board configuration: The backend is source of truth for actual match mapping and positions; sample_board_mapping.json is only used for a clearly labeled UI preview when no game endpoint exists. Do not replace backend configuration with this file or alter backend rules.
+5. Dice: show server-generated roll; never generate authoritative dice on frontend. Disable Roll when wrong turn, game ended, or a roll request is in progress. Restore state after refresh/reconnect if supported.
+6. Place the square board in a tall portrait mobile game screen: jungle background around it, compact header, player panels below board, dice and roll control reachable. Respect 100dvh safe area, vertical scroll if needed, no horizontal overflow.
+7. Keep existing React 19, TypeScript, Vite and Tailwind. Use modular components; test responsive screens. No changes to database, Spring Boot game logic, auth, or unrelated screens.
+8. If backend game APIs don't exist yet, make the board UI preview with explicitly labeled demo state (no fabricated live match data); provide a clear TODO/integration seam.
+9. Include minimal unit tests for squareToPoint mapping and multi-token offset. Verify positions 1,10,11,20,91,100.
+10. Run npm run build and existing tests, fix errors and report changed files and actual outcomes. If visual checking/browser screenshot is available, compare 320/390/430px viewports and correct alignment and overflow.
+
+IMPORTANT: Source PNG board numbers are baked into the background, so don't render a second set of numbers. Text, buttons, input and player state must be actual React UI, not a full-page screenshot. Do not merely mock this up; implement it in the existing codebase.

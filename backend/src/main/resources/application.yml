@@ -1,0 +1,28 @@
+server:
+  port: ${PORT:8080}
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: snake-ladder-backend
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/snakeladder}
+      auto-index-creation: true
+
+app:
+  version: 1.0.0
+  game:
+    commission-rate: ${COMMISSION_RATE:0.05}
+  gamotech:
+    operations-base-url: ${OPERATIONS_API_URL:${GAMOTECH_OPERATIONS_URL:https://operations.dpbossking.com}}
+    internal-key: ${INTERNAL_SERVICE_KEY:${GAMOTECH_INTERNAL_KEY:}}
+    connect-timeout-ms: ${GAMOTECH_CONNECT_TIMEOUT_MS:4000}
+    read-timeout-ms: ${GAMOTECH_READ_TIMEOUT_MS:6000}
+  jwt:
+    secret: ${JWT_SECRET:0000000000000000000000000000000000000000000000000000000000000000}
+    access-token-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
+    refresh-token-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    cookie-secure: ${JWT_COOKIE_SECURE:false}
+    cookie-same-site: ${JWT_COOKIE_SAMESITE:Lax}

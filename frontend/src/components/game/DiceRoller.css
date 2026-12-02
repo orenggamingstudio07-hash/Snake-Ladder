@@ -1,0 +1,221 @@
+/* ==========================================================================
+   TRUE 3D WOODEN CUBE ROLLER
+   Natural Friction Deceleration & Crisp Solid Timber Settle
+   ========================================================================== */
+
+.true-3d-dice-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* Invisible Click Target Overlay */
+.true-3d-dice-click-target {
+  -webkit-tap-highlight-color: transparent;
+  position: absolute;
+  inset: -14px;
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+  background: transparent;
+  z-index: 25;
+}
+
+.true-3d-dice-click-target:disabled {
+  cursor: default;
+}
+
+/* 1. Dynamic Ground Contact Shadow */
+.true-3d-contact-shadow {
+  position: absolute;
+  bottom: 0px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 72%;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(15, 5, 1, 0.75) 0%, rgba(15, 5, 1, 0.35) 50%, transparent 75%);
+  pointer-events: none;
+  z-index: 2;
+  transition: transform 0.25s ease-out, opacity 0.25s ease-out;
+}
+
+.true-3d-contact-shadow.shadow-jumping {
+  animation: true-3d-shadow-fade 0.65s cubic-bezier(0.15, 0.85, 0.25, 1) forwards;
+}
+
+/* 2. Physics Jump & Settle Wrapper */
+.true-3d-jump-wrapper {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+/* Idle Ready State: Clean Highlight without continuous bobbing */
+.true-3d-dice-container.ready:not(.is-rolling) .true-3d-jump-wrapper {
+  filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.75)) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.6));
+}
+
+.true-3d-dice-container.ready:not(.is-rolling):hover .true-3d-jump-wrapper {
+  transform: scale(1.06) translateY(-2px);
+  filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.95)) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.75));
+}
+
+.true-3d-dice-container.ready:not(.is-rolling):active .true-3d-jump-wrapper {
+  transform: scale(0.94) translateY(2px);
+}
+
+/* Rolling State: Jump arc with crisp natural wooden settle */
+.true-3d-jump-wrapper.jump-active {
+  animation: true-3d-jump-arc 0.56s cubic-bezier(0.15, 0.85, 0.25, 1) forwards;
+}
+
+/* Zero-latency optimistic spin while waiting for server dice result */
+.true-3d-dice-container.is-optimistic .true-3d-jump-wrapper {
+  transform: translateY(-10px) scale(1.04);
+  transition: transform 0.14s ease-out;
+}
+
+.true-3d-dice-container.is-optimistic .true-3d-cube {
+  animation: true-3d-optimistic-spin 0.36s linear infinite;
+}
+
+/* 3. 3D Perspective Viewport */
+.true-3d-viewport {
+  position: relative;
+  perspective: 480px;
+  perspective-origin: 50% 45%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 4. Main 3D Cube Container
+   - Decelerates smoothly with pure friction curve (Y2 = 1.0, NO overshoot/snap-back!)
+*/
+.true-3d-cube {
+  position: relative;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.12, 0.8, 0.22, 1);
+  will-change: transform;
+}
+
+/* 5. The 6 Physical 3D Cube Faces */
+.cube-face {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-radius: 8px;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background-color: #6E320A;
+  box-shadow: 
+    inset 0 1.5px 2px rgba(255, 235, 175, 0.65),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.75);
+}
+
+/* Realistic Face Lighting */
+.cube-face-front {
+  filter: brightness(1.04);
+}
+.cube-face-top {
+  filter: brightness(1.12); /* Sunlight catch */
+}
+.cube-face-right {
+  filter: brightness(0.96);
+}
+.cube-face-left {
+  filter: brightness(0.92);
+}
+.cube-face-bottom {
+  filter: brightness(0.78);
+}
+.cube-face-back {
+  filter: brightness(0.85);
+}
+
+/* ==========================================================================
+   PHYSICS JUMP & SETTLE KEYFRAMES (Solid Wood Physics - No Rubber Squash)
+   ========================================================================== */
+
+@keyframes true-3d-jump-arc {
+  0% {
+    transform: translateY(0px);
+  }
+  22% {
+    transform: translateY(-24px);
+  }
+  48% {
+    transform: translateY(-32px);
+  }
+  75% {
+    transform: translateY(-10px);
+  }
+  88% {
+    /* Solid wooden table impact */
+    transform: translateY(0px);
+  }
+  94% {
+    /* Crisp micro-bounce on wood */
+    transform: translateY(-3px);
+  }
+  100% {
+    /* Completely seamless at rest */
+    transform: translateY(0px);
+  }
+}
+
+/* Dynamic Shadow Fade during Jump */
+@keyframes true-3d-shadow-fade {
+  0% {
+    transform: translateX(-50%) scale(1);
+    opacity: 0.75;
+  }
+  45% {
+    transform: translateX(-50%) scale(0.65);
+    opacity: 0.35;
+  }
+  88% {
+    transform: translateX(-50%) scale(1.05);
+    opacity: 0.85;
+  }
+  94% {
+    transform: translateX(-50%) scale(0.95);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 0.75;
+  }
+}
+
+/* Idle Inviting Breath */
+@keyframes true-3d-idle-breath {
+  0% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.6)) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.6));
+  }
+  100% {
+    transform: translateY(-3px) scale(1.03);
+    filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.9)) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.75));
+  }
+}
+
+@keyframes true-3d-optimistic-spin {
+  0% {
+    transform: rotateX(-15deg) rotateY(14deg);
+  }
+  100% {
+    transform: rotateX(345deg) rotateY(374deg);
+  }
+}

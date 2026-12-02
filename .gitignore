@@ -1,0 +1,40 @@
+# Compiled class files & build directories
+**/target/
+**/.mvn/
+**/dist/
+**/build/
+
+# Dependency directories
+**/node_modules/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDE and Editor Files
+.idea/
+*.iml
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Docker local data
+postgres_data/
+

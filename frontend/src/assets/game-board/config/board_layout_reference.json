@@ -1,0 +1,15 @@
+{
+  "boardImageSizePx": [
+    1200,
+    1200
+  ],
+  "gridOriginPx": [
+    49,
+    49
+  ],
+  "cellSizePx": 110,
+  "boardSize": 10,
+  "notes": "Approximate artwork grid alignment for this exact 1200x1200 image. Verify against visible cell borders in the browser, especially edges. Gameplay square map (1-100) must be calculated independently.",
+  "coordinates": "xPx = 49 + (column+0.5)*110; yPx = 49 + (rowTop+0.5)*110, where rowTop is 0..9 top-to-bottom.",
+  "responsive": "Overlay SVG and image use the same viewBox 0 0 1200 1200, and are sized to the exact same square container; do not place overlay over the whole screen."
+}

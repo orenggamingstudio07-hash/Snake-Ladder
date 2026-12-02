@@ -1,0 +1,21 @@
+{
+  "note": "Exact reference board mapping aligned with jungle artwork and backend BoardDefinition v1. Snakes = head→tail, ladders = base→top.",
+  "snakes": {
+    "40": 17,
+    "56": 25,
+    "76": 53,
+    "91": 11,
+    "98": 58
+  },
+  "ladders": {
+    "7": 14,
+    "21": 80,
+    "24": 36,
+    "33": 55,
+    "58": 77,
+    "73": 87
+  },
+  "boardSize": 10,
+  "initialPosition": 0,
+  "finishPosition": 100
+}

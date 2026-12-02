@@ -1,0 +1,161 @@
+{
+  "count": 39,
+  "files": [
+    {
+      "file": "ANTIGRAVITY_PROMPT.txt",
+      "bytes": 4191
+    },
+    {
+      "file": "README.md",
+      "bytes": 1907
+    },
+    {
+      "file": "avatars/avatar_01_blue_hoodie_male.png",
+      "bytes": 1296682
+    },
+    {
+      "file": "avatars/avatar_02_pink_dress_female.png",
+      "bytes": 1514620
+    },
+    {
+      "file": "avatars/avatar_03_green_shirt_glasses_male.png",
+      "bytes": 1233387
+    },
+    {
+      "file": "avatars/avatar_04_yellow_shirt_glasses_female.png",
+      "bytes": 1296085
+    },
+    {
+      "file": "backgrounds/jungle_game_background.png",
+      "bytes": 2708687
+    },
+    {
+      "file": "backgrounds/start_screen_wooden_background.png",
+      "bytes": 1750671
+    },
+    {
+      "file": "branding/start_screen_logo.png",
+      "bytes": 2239467
+    },
+    {
+      "file": "decorations/start_screen_decorative_panel.png",
+      "bytes": 2415831
+    },
+    {
+      "file": "decorations/start_screen_dice.png",
+      "bytes": 1196594
+    },
+    {
+      "file": "decorations/start_screen_snake_ladder_mascot.png",
+      "bytes": 1193057
+    },
+    {
+      "file": "game-board/board/board_100_cells.png",
+      "bytes": 81715
+    },
+    {
+      "file": "game-board/config/board_layout_reference.json",
+      "bytes": 628
+    },
+    {
+      "file": "game-board/config/sample_board_mapping.json",
+      "bytes": 383
+    },
+    {
+      "file": "game-board/ladders/ladder_golden.png",
+      "bytes": 5899
+    },
+    {
+      "file": "game-board/ladders/ladder_golden.svg",
+      "bytes": 2472
+    },
+    {
+      "file": "game-board/ladders/ladder_wooden.png",
+      "bytes": 5949
+    },
+    {
+      "file": "game-board/ladders/ladder_wooden.svg",
+      "bytes": 2472
+    },
+    {
+      "file": "game-board/snakes/snake_blue.png",
+      "bytes": 63511
+    },
+    {
+      "file": "game-board/snakes/snake_blue.svg",
+      "bytes": 2055
+    },
+    {
+      "file": "game-board/snakes/snake_green.png",
+      "bytes": 62107
+    },
+    {
+      "file": "game-board/snakes/snake_green.svg",
+      "bytes": 2055
+    },
+    {
+      "file": "game-board/snakes/snake_purple.png",
+      "bytes": 63953
+    },
+    {
+      "file": "game-board/snakes/snake_purple.svg",
+      "bytes": 2055
+    },
+    {
+      "file": "game-board/snakes/snake_red.png",
+      "bytes": 62277
+    },
+    {
+      "file": "game-board/snakes/snake_red.svg",
+      "bytes": 2055
+    },
+    {
+      "file": "game-board/tokens/token_blue.png",
+      "bytes": 803776
+    },
+    {
+      "file": "game-board/tokens/token_green.png",
+      "bytes": 764318
+    },
+    {
+      "file": "game-board/tokens/token_red.png",
+      "bytes": 784962
+    },
+    {
+      "file": "game-board/tokens/token_yellow.png",
+      "bytes": 591463
+    },
+    {
+      "file": "ui/button_cancel.png",
+      "bytes": 27019
+    },
+    {
+      "file": "ui/button_play_now.png",
+      "bytes": 32437
+    },
+    {
+      "file": "ui/matchmaking_timer.png",
+      "bytes": 44092
+    },
+    {
+      "file": "ui/panel_parchment.png",
+      "bytes": 17290
+    },
+    {
+      "file": "ui/panel_wooden.png",
+      "bytes": 24388
+    },
+    {
+      "file": "ui/reward_coins.png",
+      "bytes": 31371
+    },
+    {
+      "file": "ui/reward_crown.png",
+      "bytes": 37860
+    },
+    {
+      "file": "ui/reward_trophy.png",
+      "bytes": 39866
+    }
+  ]
+}
