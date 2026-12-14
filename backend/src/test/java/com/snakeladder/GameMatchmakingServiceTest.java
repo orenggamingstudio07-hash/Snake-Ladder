@@ -296,4 +296,32 @@ class GameMatchmakingServiceTest {
         assertEquals("won", p2History.get(0).getResult());
         assertEquals(0, new BigDecimal("90.00").compareTo(p2History.get(0).getProfitLoss()));
     }
+
+    @Test
+    @DisplayName("Enforces room entryFee when roomId is provided and honors custom room winUpTo")
+    void createBotMatch_enforcesRoomEntryFeeAndHonorsCustomWinUpTo() {
+        GameRoom customRoom = GameRoom.builder()
+                .id(UUID.randomUUID())
+                .name("VIP")
+                .roomCode("VIP")
+                .entryFee(new BigDecimal("200.00"))
+                .maxPlayers(2)
+                .winUpTo(new BigDecimal("360.00"))
+                .enabled(true)
+                .build();
+        when(roomRepository.findById(customRoom.getId())).thenReturn(Optional.of(customRoom));
+
+        // Even if client sends tampered entryFee=1.00, backend enforces room's 200.00 and custom 360.00 winUpTo
+        CreateMatchRequest req = CreateMatchRequest.builder()
+                .roomId(customRoom.getId())
+                .preferredColor(TokenColor.RED)
+                .entryFee(new BigDecimal("1.00"))
+                .maxPlayers(2)
+                .build();
+
+        var match = gameService.createBotMatch(human1.getId(), req);
+        assertEquals(0, new BigDecimal("200.00").compareTo(match.getEntryFee()));
+        assertEquals(0, new BigDecimal("400.00").compareTo(match.getTotalPool()));
+        assertEquals(0, new BigDecimal("360.00").compareTo(match.getWinUpTo()));
+    }
 }

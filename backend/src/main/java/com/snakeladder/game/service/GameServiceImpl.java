@@ -2,6 +2,7 @@ package com.snakeladder.game.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.snakeladder.admin.service.PlatformSettingsService;
 import com.snakeladder.game.dto.CreateMatchRequest;
 import com.snakeladder.game.dto.DiceRollResultDto;
 import com.snakeladder.game.dto.GameMatchDto;
@@ -32,8 +33,10 @@ import com.snakeladder.settlement.enums.SettlementStatus;
 import com.snakeladder.settlement.repository.SettlementRepository;
 import com.snakeladder.user.entity.Player;
 import com.snakeladder.user.repository.PlayerRepository;
+import com.snakeladder.wallet.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -180,7 +183,16 @@ public class GameServiceImpl implements GameService {
         return matchLocks.computeIfAbsent(matchId, id -> new Object());
     }
 
+    @Autowired(required = false)
+    private PlatformSettingsService platformSettingsService;
+
+    @Autowired(required = false)
+    private WalletService walletService;
+
     private BigDecimal effectiveCommissionRate() {
+        if (platformSettingsService != null) {
+            return platformSettingsService.getCommissionRate();
+        }
         return commissionRate != null ? commissionRate : new BigDecimal("0.05");
     }
 
@@ -195,6 +207,16 @@ public class GameServiceImpl implements GameService {
         BigDecimal totalPool = entryFee.multiply(BigDecimal.valueOf(maxPlayers)).setScale(2, RoundingMode.HALF_UP);
         BigDecimal commissionAmount = totalPool.multiply(effectiveCommissionRate()).setScale(2, RoundingMode.HALF_UP);
         BigDecimal prizeAmount = totalPool.subtract(commissionAmount).setScale(2, RoundingMode.HALF_UP);
+
+        if (room != null
+                && room.getWinUpTo() != null
+                && room.getWinUpTo().compareTo(BigDecimal.ZERO) > 0
+                && room.getEntryFee() != null
+                && entryFee.compareTo(room.getEntryFee().setScale(2, RoundingMode.HALF_UP)) == 0
+                && Integer.valueOf(maxPlayers).equals(room.getMaxPlayers())) {
+            prizeAmount = room.getWinUpTo().setScale(2, RoundingMode.HALF_UP);
+            commissionAmount = totalPool.subtract(prizeAmount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        }
         return new MatchFinancials(entryFee, maxPlayers, totalPool, commissionAmount, prizeAmount);
     }
 
@@ -212,6 +234,9 @@ public class GameServiceImpl implements GameService {
     }
 
     private BigDecimal resolveEntryFee(CreateMatchRequest request, GameRoom room) {
+        if (request.getRoomId() != null && room.getEntryFee() != null && room.getEntryFee().compareTo(BigDecimal.ZERO) > 0) {
+            return room.getEntryFee().setScale(2, RoundingMode.HALF_UP);
+        }
         BigDecimal raw = request.getEntryFee() != null ? request.getEntryFee() : room.getEntryFee();
         return raw.setScale(2, RoundingMode.HALF_UP);
     }
@@ -624,6 +649,43 @@ public class GameServiceImpl implements GameService {
             matchOperatorContexts.put(matchId, sessionMap);
         }
 
+        // Reserve entry fee in local MongoDB Wallet for registered non-Gamotech players
+        List<UUID> localReservedPlayers = new ArrayList<>();
+        if (walletService != null && entryFee.compareTo(BigDecimal.ZERO) > 0) {
+            try {
+                for (HumanParticipant human : humans) {
+                    Player hp = human.player();
+                    boolean handledByOperator = sessionMap.containsKey(hp.getId());
+                    if (!handledByOperator && !hp.isBot() && !hp.isGuest()) {
+                        walletService.reserveEntryFee(hp.getId(), matchId, entryFee);
+                        localReservedPlayers.add(hp.getId());
+                    }
+                }
+            } catch (RuntimeException ex) {
+                for (UUID pid : localReservedPlayers) {
+                    walletService.releaseReservation(pid, matchId);
+                    walletService.creditWinnings(pid, matchId, entryFee);
+                }
+                for (HumanParticipant prior : debitedHumans) {
+                    OperatorContext priorCtx = prior.operatorContext();
+                    String priorShort = prior.player().getId().toString().replace("-", "").substring(0, 6);
+                    String priorGid = (priorCtx.gid() != null && !priorCtx.gid().isBlank()) ? priorCtx.gid().trim() : "snl";
+                    gamotechWalletService.refundBet(
+                            priorCtx.token(),
+                            priorCtx.partnerCode(),
+                            priorCtx.gid(),
+                            priorCtx.userId(),
+                            priorCtx.extsess(),
+                            entryFee,
+                            roundIdStr,
+                            priorGid + "-" + matchShort + "-refund-" + priorShort
+                    );
+                }
+                matchOperatorContexts.remove(matchId);
+                throw ex;
+            }
+        }
+
         // Entry fee and winning amount are tracked on the match and settlement;
         // the external host platform manages user wallet debits and credits.
         GameMatch match = GameMatch.builder()
@@ -983,10 +1045,12 @@ public class GameServiceImpl implements GameService {
         settlement = settlementRepository.save(settlement);
 
         BigDecimal operatorWinnerBalance = null;
+        boolean settledViaOperator = false;
+        Map<UUID, OperatorContext> sessions = matchOperatorContexts.remove(match.getId());
         if (!winner.isBot() && gamotechWalletService != null && gamotechWalletService.isConfigured()) {
-            Map<UUID, OperatorContext> sessions = matchOperatorContexts.remove(match.getId());
             OperatorContext winnerCtx = sessions != null ? sessions.get(winner.getId()) : null;
             if (winnerCtx != null && winnerCtx.isActive()) {
+                settledViaOperator = true;
                 String matchShort = match.getId().toString().replace("-", "").substring(0, 8);
                 String winnerShort = winner.getId().toString().replace("-", "").substring(0, 6);
                 String gidTag = (winnerCtx.gid() != null && !winnerCtx.gid().isBlank()) ? winnerCtx.gid().trim() : "snl";
@@ -1012,8 +1076,17 @@ public class GameServiceImpl implements GameService {
                             match.getId(), winner.getId(), winRes.getMessage());
                 }
             }
-        } else {
-            matchOperatorContexts.remove(match.getId());
+        }
+
+        if (walletService != null) {
+            for (MatchPlayer mp : matchPlayerRepository.findByMatchId(match.getId())) {
+                if (mp.getPlayerId() != null) {
+                    walletService.releaseReservation(mp.getPlayerId(), match.getId());
+                }
+            }
+            if (!settledViaOperator && !winner.isBot() && !winner.isGuest()) {
+                walletService.creditWinnings(winner.getId(), match.getId(), financials.prizeAmount());
+            }
         }
 
         return SettlementDto.builder()
@@ -1295,6 +1368,57 @@ public class GameServiceImpl implements GameService {
                     .build());
         }
         return history;
+    }
+
+    @Override
+    public void clearBoardCache() {
+        this.cachedSnakes = null;
+        this.cachedLadders = null;
+    }
+
+    @Override
+    public void refundCancelledMatch(UUID matchId) {
+        activeMatches.remove(matchId);
+        GameMatch match = matchRepository.findById(matchId).orElse(null);
+        BigDecimal entryFee = match != null && match.getEntryFee() != null
+                ? match.getEntryFee().setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+
+        Map<UUID, OperatorContext> sessions = matchOperatorContexts.remove(matchId);
+        if (sessions != null && !sessions.isEmpty() && gamotechWalletService != null
+                && gamotechWalletService.isConfigured() && entryFee.compareTo(BigDecimal.ZERO) > 0) {
+            String matchShort = matchId.toString().replace("-", "").substring(0, 8);
+            for (Map.Entry<UUID, OperatorContext> entry : sessions.entrySet()) {
+                OperatorContext ctx = entry.getValue();
+                if (ctx != null && ctx.isActive()) {
+                    String pShort = entry.getKey().toString().replace("-", "").substring(0, 6);
+                    String gidTag = (ctx.gid() != null && !ctx.gid().isBlank()) ? ctx.gid().trim() : "snl";
+                    gamotechWalletService.refundBet(
+                            ctx.token(),
+                            ctx.partnerCode(),
+                            ctx.gid(),
+                            ctx.userId(),
+                            ctx.extsess(),
+                            entryFee,
+                            matchId.toString(),
+                            gidTag + "-" + matchShort + "-adminrefund-" + pShort
+                    );
+                }
+            }
+        }
+
+        if (walletService != null && entryFee.compareTo(BigDecimal.ZERO) > 0) {
+            for (MatchPlayer mp : matchPlayerRepository.findByMatchId(matchId)) {
+                UUID pid = mp.getPlayerId();
+                if (pid != null && (sessions == null || !sessions.containsKey(pid))) {
+                    Player p = playerRepository.findById(pid).orElse(null);
+                    if (p != null && !p.isBot() && !p.isGuest()) {
+                        walletService.releaseReservation(pid, matchId);
+                        walletService.creditWinnings(pid, matchId, entryFee);
+                    }
+                }
+            }
+        }
     }
 
     private Map<Integer, Integer> getDefaultSnakes() {

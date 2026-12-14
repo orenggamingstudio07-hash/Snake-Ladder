@@ -24,5 +24,7 @@ public interface GameService {
             String partnerCode,
             String operatorUserId
     );
+    void clearBoardCache();
+    void refundCancelledMatch(UUID matchId);
 }
 

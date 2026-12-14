@@ -57,6 +57,35 @@ public class JwtService {
                 .compact();
     }
 
+    public String generateAdminToken(String adminUsername) {
+        long now = System.currentTimeMillis();
+        long adminExpirationMs = 24 * 60 * 60 * 1000L;
+        return Jwts.builder()
+                .subject("ADMIN:" + adminUsername)
+                .claim("username", adminUsername)
+                .claim("role", "ADMIN")
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + adminExpirationMs))
+                .signWith(signingKey)
+                .compact();
+    }
+
+    public boolean isAdminTokenValid(String token) {
+        try {
+            Claims claims = extractAllClaims(token);
+            String subject = claims.getSubject();
+            String role = claims.get("role", String.class);
+            Date exp = claims.getExpiration();
+            return subject != null
+                    && subject.startsWith("ADMIN:")
+                    && "ADMIN".equals(role)
+                    && exp != null
+                    && exp.after(new Date());
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     public String generateRefreshTokenValue() {
         byte[] randomBytes = new byte[64];
         new SecureRandom().nextBytes(randomBytes);

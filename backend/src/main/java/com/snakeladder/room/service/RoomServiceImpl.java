@@ -1,5 +1,6 @@
 package com.snakeladder.room.service;
 
+import com.snakeladder.admin.service.PlatformSettingsService;
 import com.snakeladder.room.dto.RoomDTO;
 import com.snakeladder.room.entity.GameRoom;
 import com.snakeladder.room.exception.RoomNotFoundException;
@@ -7,6 +8,7 @@ import com.snakeladder.room.repository.GameRoomRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,9 @@ public class RoomServiceImpl implements RoomService {
 
     @Value("${app.game.commission-rate:0.05}")
     private BigDecimal commissionRate;
+
+    @Autowired(required = false)
+    private PlatformSettingsService platformSettingsService;
 
     @PostConstruct
     public void init() {
@@ -56,9 +61,13 @@ public class RoomServiceImpl implements RoomService {
         int maxPlayers = room.getMaxPlayers() != null ? room.getMaxPlayers() : 2;
 
         BigDecimal totalPool = entryFee.multiply(BigDecimal.valueOf(maxPlayers)).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal effectiveCommissionRate = commissionRate != null ? commissionRate : new BigDecimal("0.05");
+        BigDecimal effectiveCommissionRate = platformSettingsService != null
+                ? platformSettingsService.getCommissionRate()
+                : (commissionRate != null ? commissionRate : new BigDecimal("0.05"));
         BigDecimal commissionAmount = totalPool.multiply(effectiveCommissionRate).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal winUpTo = totalPool.subtract(commissionAmount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal winUpTo = room.getWinUpTo() != null && room.getWinUpTo().compareTo(BigDecimal.ZERO) > 0
+                ? room.getWinUpTo().setScale(2, RoundingMode.HALF_UP)
+                : totalPool.subtract(commissionAmount).setScale(2, RoundingMode.HALF_UP);
 
         return RoomDTO.builder()
                 .id(room.getId())
