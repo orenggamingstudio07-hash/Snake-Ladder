@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trophy, RotateCcw, History, ShieldCheck } from 'lucide-react';
+import { Trophy, RotateCcw, History, ShieldCheck, Copy, Check } from 'lucide-react';
 import type { GameMatchDto } from '../types';
 import { useAuthStore } from '../store/useAuthStore';
 import { useGameStore } from '../store/useGameStore';
@@ -39,6 +39,7 @@ export const GameResultModal: React.FC<GameResultModalProps> = ({
   const { user } = useAuthStore();
   const localPlayerId = useGameStore((s) => s.localPlayerId);
   const operatorBalance = useOperatorStore((s) => s.balance);
+  const [copiedRound, setCopiedRound] = useState(false);
 
   if (!isOpen || !match) return null;
 
@@ -124,12 +125,26 @@ export const GameResultModal: React.FC<GameResultModalProps> = ({
                       ? '2nd place split prize credited to your balance.'
                       : 'Opponent reached square 100 first.'}
                 </div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#3D1E0B]/10 border border-[#C97B22]/35 text-[10px] font-bold text-[#5C2809]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(roundId);
+                    setCopiedRound(true);
+                    window.setTimeout(() => setCopiedRound(false), 1500);
+                  }}
+                  title="Copy Round ID"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#3D1E0B]/10 hover:bg-[#3D1E0B]/15 border border-[#C97B22]/35 text-[10px] font-bold text-[#5C2809] active:scale-95 transition-all cursor-pointer"
+                >
                   <ShieldCheck className="w-3 h-3 text-[#15803D]" />
                   <span>{roundId}</span>
                   <span>•</span>
                   <span>Server RNG</span>
-                </div>
+                  {copiedRound ? (
+                    <Check className="w-3 h-3 text-[#15803D]" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-[#7C3F14]" />
+                  )}
+                </button>
               </div>
 
               {/* Compact Match Summary Box */}

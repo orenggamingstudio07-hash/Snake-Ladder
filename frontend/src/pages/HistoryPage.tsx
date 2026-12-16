@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Copy, Check } from 'lucide-react';
 import {
   GameScreenLayout,
   GameBackButton,
@@ -37,22 +38,35 @@ export const HistoryPage: React.FC = () => {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const operatorSession = useOperatorStore((s) => s.session);
+  const guestId =
+    !user?.id && !operatorSession?.userId ? getOrCreateGuestPlayerId() : null;
+  const playerScopeKey = user?.id
+    ? `user_${user.id}`
+    : operatorSession?.userId
+      ? `op_${operatorSession.partnerCode || 'DEFAULT'}_${operatorSession.userId}`
+      : guestId;
+
   const [isRulesOpen, setIsRulesOpen] = useState(false);
-  const [historyItems, setHistoryItems] = useState<MatchHistoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [historyItems, setHistoryItems] = useState<MatchHistoryItem[]>(() =>
+    getRecordedMatchHistory(playerScopeKey)
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => getRecordedMatchHistory(playerScopeKey).length === 0
+  );
+  const [copiedRoundId, setCopiedRoundId] = useState<string | null>(null);
+
+  const handleCopyRoundId = (roundId: string) => {
+    void navigator.clipboard?.writeText(roundId);
+    setCopiedRoundId(roundId);
+    window.setTimeout(() => {
+      setCopiedRoundId((prev) => (prev === roundId ? null : prev));
+    }, 1500);
+  };
 
   useEffect(() => {
     let active = true;
-    const guestId =
-      !user?.id && !operatorSession?.userId ? getOrCreateGuestPlayerId() : null;
-    const playerScopeKey = user?.id
-      ? `user_${user.id}`
-      : operatorSession?.userId
-        ? `op_${operatorSession.partnerCode || 'DEFAULT'}_${operatorSession.userId}`
-        : guestId;
 
     const loadHistory = async () => {
-      setIsLoading(true);
       try {
         const rows = await getMatchHistoryApi({
           playerId: user?.id || guestId,
@@ -79,6 +93,16 @@ export const HistoryPage: React.FC = () => {
           profitLoss: Number(row.profitLoss) || 0,
         }));
         setHistoryItems(mapped);
+        if (playerScopeKey) {
+          try {
+            window.localStorage.setItem(
+              `snl_match_history_${playerScopeKey}`,
+              JSON.stringify(mapped.slice(0, 50))
+            );
+          } catch {
+            // Ignore storage errors
+          }
+        }
       } catch {
         if (!active) return;
         // Fallback only to this specific player's local cache if backend is unreachable
@@ -94,7 +118,7 @@ export const HistoryPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [user?.id, operatorSession?.partnerCode, operatorSession?.userId]);
+  }, [user?.id, operatorSession?.partnerCode, operatorSession?.userId, guestId, playerScopeKey]);
 
   return (
     <GameScreenLayout
@@ -116,11 +140,11 @@ export const HistoryPage: React.FC = () => {
           headerBar={
             /* Carved Wood Header Bar with 5 Columns */
             <div className="relative flex items-center justify-between px-2.5 sm:px-3 py-2 rounded-xl wood-capsule text-[#FDE68A] font-display font-bold text-[10px] sm:text-xs tracking-wider uppercase">
-              <span className="w-1/5 text-left">Round ID</span>
-              <span className="w-1/5 text-center">Bet</span>
-              <span className="w-1/5 text-center">Win</span>
-              <span className="w-1/5 text-center">P/L</span>
-              <span className="w-1/5 text-right">Status</span>
+              <span className="w-[30%] text-left">Round ID</span>
+              <span className="w-[17%] text-center">Bet</span>
+              <span className="w-[17%] text-center">Win</span>
+              <span className="w-[18%] text-center">P/L</span>
+              <span className="w-[18%] text-right">Status</span>
             </div>
           }
         >
@@ -149,17 +173,30 @@ export const HistoryPage: React.FC = () => {
                     key={item.id}
                     className="flex items-center justify-between p-2 sm:p-2.5 rounded-xl bg-[#FFFDF7] border border-[#C97B22]/35 text-[#3D1E0B] text-xs shadow-xs"
                   >
-                    <span className="w-1/5 font-display font-bold text-left truncate text-[#3D1E0B]">
-                      {item.id}
+                    <span className="w-[30%] flex items-center gap-1 font-display font-bold text-left text-[#3D1E0B] whitespace-nowrap">
+                      <span>{item.id}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyRoundId(item.id)}
+                        aria-label={`Copy ${item.id}`}
+                        title="Copy Round ID"
+                        className="p-1 rounded-md hover:bg-[#C97B22]/15 text-[#7C3F14] hover:text-[#3D1E0B] active:scale-90 transition-all cursor-pointer shrink-0"
+                      >
+                        {copiedRoundId === item.id ? (
+                          <Check className="w-3 h-3 text-[#15803D]" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
                     </span>
-                    <span className="w-1/5 text-center font-semibold text-[#7C3F14]">
+                    <span className="w-[17%] text-center font-semibold text-[#7C3F14]">
                       {formatRupees(item.bet)}
                     </span>
-                    <span className="w-1/5 text-center font-semibold text-[#15803D]">
+                    <span className="w-[17%] text-center font-semibold text-[#15803D]">
                       {formatRupees(item.win)}
                     </span>
                     <span
-                      className={`w-1/5 text-center font-bold ${
+                      className={`w-[18%] text-center font-bold ${
                         item.profitLoss >= 0 ? 'text-[#15803D]' : 'text-[#DC2626]'
                       }`}
                     >
@@ -167,7 +204,7 @@ export const HistoryPage: React.FC = () => {
                         ? `+${formatRupees(item.profitLoss)}`
                         : `-${formatRupees(Math.abs(item.profitLoss))}`}
                     </span>
-                    <span className="w-1/5 text-right">
+                    <span className="w-[18%] text-right">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-white ${
                           item.result === 'won' ? 'bg-[#15803D]' : 'bg-[#B91C1C]'

@@ -21,7 +21,8 @@ import java.util.UUID;
 @Document(collection = "match_players")
 @CompoundIndexes({
     @CompoundIndex(name = "uq_match_player", def = "{'match_id': 1, 'player_id': 1}", unique = true),
-    @CompoundIndex(name = "uq_match_token_color", def = "{'match_id': 1, 'token_color': 1}", unique = true)
+    @CompoundIndex(name = "uq_match_token_color", def = "{'match_id': 1, 'token_color': 1}", unique = true),
+    @CompoundIndex(name = "idx_player_created_desc", def = "{'player_id': 1, 'created_at': -1}")
 })
 @Getter
 @Setter

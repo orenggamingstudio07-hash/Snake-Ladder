@@ -1366,7 +1366,7 @@ public class GameServiceImpl implements GameService {
             return List.of();
         }
 
-        List<MatchPlayer> participations = matchPlayerRepository.findByPlayerIdOrderByCreatedAtDesc(resolvedPlayerId);
+        List<MatchPlayer> participations = matchPlayerRepository.findTop50ByPlayerIdOrderByCreatedAtDesc(resolvedPlayerId);
         if (participations.isEmpty()) {
             return List.of();
         }

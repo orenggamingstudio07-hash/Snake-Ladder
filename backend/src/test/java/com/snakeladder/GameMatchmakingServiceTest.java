@@ -270,8 +270,8 @@ class GameMatchmakingServiceTest {
         MatchPlayer mp1 = MatchPlayer.builder().matchId(match1Id).playerId(human1.getId()).tokenColor(TokenColor.RED).turnOrder(1).build();
         MatchPlayer mp2 = MatchPlayer.builder().matchId(match2Id).playerId(human2.getId()).tokenColor(TokenColor.BLUE).turnOrder(1).build();
 
-        when(matchPlayerRepository.findByPlayerIdOrderByCreatedAtDesc(human1.getId())).thenReturn(List.of(mp1));
-        when(matchPlayerRepository.findByPlayerIdOrderByCreatedAtDesc(human2.getId())).thenReturn(List.of(mp2));
+        when(matchPlayerRepository.findTop50ByPlayerIdOrderByCreatedAtDesc(human1.getId())).thenReturn(List.of(mp1));
+        when(matchPlayerRepository.findTop50ByPlayerIdOrderByCreatedAtDesc(human2.getId())).thenReturn(List.of(mp2));
         when(matchRepository.findAllById(List.of(match1Id))).thenReturn(List.of(match1));
         when(matchRepository.findAllById(List.of(match2Id))).thenReturn(List.of(match2));
         when(settlementRepository.findByMatchIdIn(any())).thenReturn(List.of(

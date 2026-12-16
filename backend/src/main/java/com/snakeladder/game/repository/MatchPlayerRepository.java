@@ -15,6 +15,7 @@ public interface MatchPlayerRepository extends MongoRepository<MatchPlayer, UUID
     List<MatchPlayer> findByMatchId(UUID matchId);
     List<MatchPlayer> findByMatchIdIn(Collection<UUID> matchIds);
     List<MatchPlayer> findByPlayerIdOrderByCreatedAtDesc(UUID playerId);
+    List<MatchPlayer> findTop50ByPlayerIdOrderByCreatedAtDesc(UUID playerId);
     Optional<MatchPlayer> findByMatchIdAndPlayerId(UUID matchId, UUID playerId);
     Optional<MatchPlayer> findByMatchIdAndTokenColor(UUID matchId, TokenColor tokenColor);
     boolean existsByMatchIdAndPlayerId(UUID matchId, UUID playerId);

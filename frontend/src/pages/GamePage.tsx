@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { Volume2, VolumeX, Dices } from 'lucide-react';
+import { Volume2, VolumeX, Dices, Copy, Check } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useOperatorStore } from '../store/useOperatorStore';
@@ -212,6 +212,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [isRematchLoading, setIsRematchLoading] = useState(false);
   const [rematchError, setRematchError] = useState<string | null>(null);
+  const [copiedHeaderRoundId, setCopiedHeaderRoundId] = useState(false);
 
   // Animated display positions for each player (for tile-by-tile hopping)
   const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
@@ -1011,12 +1012,24 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
               {effectiveMatch.maxPlayers || effectiveMatch.players.length}P
             </span>
             {!isDemo && (
-              <span
-                title="Server-verified RNG Round ID"
-                className="hidden sm:inline-block px-1.5 py-[1px] rounded bg-[#072B16]/85 border border-[#15803D]/60 text-[9px] font-bold text-[#86EFAC] leading-none shrink-0"
+              <button
+                type="button"
+                onClick={() => {
+                  const rid = `SL-${effectiveMatch.id.replace(/-/g, '').toUpperCase().slice(0, 6)}`;
+                  void navigator.clipboard?.writeText(rid);
+                  setCopiedHeaderRoundId(true);
+                  window.setTimeout(() => setCopiedHeaderRoundId(false), 1500);
+                }}
+                title="Copy Round ID (Server RNG)"
+                className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded bg-[#072B16]/85 border border-[#15803D]/60 text-[9px] font-bold text-[#86EFAC] leading-none shrink-0 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
               >
-                SL-{effectiveMatch.id.replace(/-/g, '').toUpperCase().slice(0, 6)}
-              </span>
+                <span>SL-{effectiveMatch.id.replace(/-/g, '').toUpperCase().slice(0, 6)}</span>
+                {copiedHeaderRoundId ? (
+                  <Check className="w-2.5 h-2.5 text-[#4ADE80]" />
+                ) : (
+                  <Copy className="w-2.5 h-2.5 text-[#86EFAC]/80" />
+                )}
+              </button>
             )}
           </div>
 
