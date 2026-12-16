@@ -1,7 +1,22 @@
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 
-const WS_BASE_URL = import.meta.env.VITE_WS_URL || 'http://localhost:8080/ws';
+const getWsBaseUrl = (): string => {
+  if (import.meta.env.VITE_WS_URL) {
+    return import.meta.env.VITE_WS_URL;
+  }
+  if (typeof window !== 'undefined' && window.location.hostname) {
+    const { protocol, hostname, origin } = window.location;
+    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.');
+    if (protocol === 'https:' && !isLocal) {
+      return `${origin}/ws`;
+    }
+    return `http://${hostname}:8080/ws`;
+  }
+  return 'http://localhost:8080/ws';
+};
+
+const WS_BASE_URL = getWsBaseUrl();
 
 export interface StompClientOptions {
   onConnect?: () => void;

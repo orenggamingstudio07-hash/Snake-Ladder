@@ -17,7 +17,12 @@ const getApiBaseUrl = (): string => {
     return import.meta.env.VITE_API_BASE_URL;
   }
   if (typeof window !== 'undefined' && window.location.hostname) {
-    return `http://${window.location.hostname}:8080/api/v1`;
+    const { protocol, hostname, origin } = window.location;
+    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.');
+    if (protocol === 'https:' && !isLocal) {
+      return `${origin}/api/v1`;
+    }
+    return `http://${hostname}:8080/api/v1`;
   }
   return 'http://localhost:8080/api/v1';
 };
