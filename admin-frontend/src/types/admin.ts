@@ -8,6 +8,7 @@ export interface GameRoom {
   commissionRate: number;
   commissionAmount: number;
   winUpTo: number;
+  secondPrizePercent?: number;
   enabled: boolean;
   createdAt?: string;
 }
@@ -98,6 +99,7 @@ export interface AdminRoomRequest {
   entryFee: number;
   maxPlayers: number;
   winUpTo?: number;
+  secondPrizePercent?: number;
   enabled: boolean;
 }
 

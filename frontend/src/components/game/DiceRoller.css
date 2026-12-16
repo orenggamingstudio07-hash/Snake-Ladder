@@ -91,7 +91,7 @@
 .true-3d-viewport {
   position: relative;
   perspective: 480px;
-  perspective-origin: 50% 45%;
+  perspective-origin: 50% 50%;
   display: flex;
   align-items: center;
   justify-content: center;

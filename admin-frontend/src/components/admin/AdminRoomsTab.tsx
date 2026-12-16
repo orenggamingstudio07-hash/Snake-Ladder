@@ -18,6 +18,7 @@ const emptyForm: AdminRoomRequest = {
   roomCode: '',
   entryFee: 50,
   maxPlayers: 2,
+  secondPrizePercent: 0,
   enabled: true,
 };
 
@@ -60,6 +61,7 @@ export const AdminRoomsTab: React.FC<AdminRoomsTabProps> = ({
       entryFee: Number(room.entryFee),
       maxPlayers: room.maxPlayers,
       winUpTo: Number(room.winUpTo),
+      secondPrizePercent: Number(room.secondPrizePercent || 0),
       enabled: room.enabled,
     });
     // Default to auto-recalculating Win Up To from Entry Fee & Players so edits never leave stale payouts
@@ -73,6 +75,7 @@ export const AdminRoomsTab: React.FC<AdminRoomsTabProps> = ({
     try {
       const payload: AdminRoomRequest = {
         ...form,
+        secondPrizePercent: form.maxPlayers >= 3 ? Number(form.secondPrizePercent || 0) : 0,
         winUpTo: customWinUpTo ? Number(form.winUpTo ?? computedWinUpTo) : computedWinUpTo,
       };
       if (editingRoom) {
@@ -351,6 +354,29 @@ export const AdminRoomsTab: React.FC<AdminRoomsTabProps> = ({
                   className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-emerald-300 font-semibold"
                 />
               </div>
+
+              {form.maxPlayers >= 3 && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-slate-300 font-semibold">2nd Place Split (%)</label>
+                    <span className="text-[11px] text-slate-400">0% = Winner takes all</span>
+                  </div>
+                  <input
+                    type="number"
+                    min="0"
+                    max="50"
+                    step="5"
+                    value={form.secondPrizePercent ?? 0}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        secondPrizePercent: Math.max(0, Math.min(50, Number(e.target.value) || 0)),
+                      }))
+                    }
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white"
+                  />
+                </div>
+              )}
 
               {/* Live Pool & Payout Breakdown */}
               <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3 space-y-1.5 tabular-nums">

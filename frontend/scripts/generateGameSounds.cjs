@@ -131,7 +131,7 @@ function generateSnakeHiss() {
   const out = new Float32Array(n);
 
   // Bandpass filter state
-  let b0 = 0, b1 = 0, b2 = 0;
+  let b0 = 0, b1 = 0;
 
   for (let i = 0; i < n; i++) {
     const dt = i / SAMPLE_RATE;

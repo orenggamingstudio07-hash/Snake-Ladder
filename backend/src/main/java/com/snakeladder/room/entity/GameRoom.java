@@ -59,6 +59,12 @@ public class GameRoom {
     @Field("win_up_to")
     private BigDecimal winUpTo = BigDecimal.ZERO;
 
+    @Min(value = 0, message = "Second prize share cannot be negative")
+    @Max(value = 50, message = "Second prize share cannot exceed 50%")
+    @Builder.Default
+    @Field("second_prize_percent")
+    private Integer secondPrizePercent = 0;
+
     @Builder.Default
     @Field("enabled")
     private boolean enabled = true;

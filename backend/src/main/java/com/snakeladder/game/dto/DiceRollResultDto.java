@@ -1,5 +1,6 @@
 package com.snakeladder.game.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.snakeladder.game.enums.TokenColor;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,6 +26,7 @@ public class DiceRollResultDto {
     private String message;
     private UUID nextTurnPlayerId;
     private String nextTurnPlayerName;
+    @JsonProperty("isGameOver")
     private boolean isGameOver;
     private UUID winnerId;
     private String winnerName;

@@ -200,15 +200,15 @@ export const ReferenceWoodenFaceSVG: React.FC<{
   );
 };
 
-// Target base isometric orientation angles for each face (1-6)
-// Tilted -15deg on X so the sunlit top bevel is cleanly visible (never the dark underside)
+// Target straight-on orientation angles for each face (1-6)
+// Only the landed result face is visible when settled (no side/top faces peeking)
 const BASE_ANGLES: Record<number, { x: number; y: number }> = {
-  1: { x: -15, y: 14 },
-  6: { x: -15, y: 194 },
-  2: { x: -15, y: -76 },
-  5: { x: -15, y: 104 },
-  3: { x: -105, y: 0 },
-  4: { x: 75, y: 0 },
+  1: { x: 0, y: 0 },
+  6: { x: 0, y: 180 },
+  2: { x: 0, y: -90 },
+  5: { x: 0, y: 90 },
+  3: { x: -90, y: 0 },
+  4: { x: 90, y: 0 },
 };
 
 /**

@@ -23,6 +23,9 @@ public class SettlementDto {
     private BigDecimal totalPool;
     private BigDecimal commissionAmount;
     private BigDecimal prizeAmount;
+    private UUID runnerUpId;
+    private String runnerUpName;
+    private BigDecimal runnerUpPrizeAmount;
     private BigDecimal operatorBalance;
     private SettlementStatus status;
 }

@@ -8,6 +8,7 @@ import { GameBoard } from '../components/game/GameBoard';
 import { ReferencePlayerDashboard } from '../components/game/ReferencePlayerDashboard';
 import { WinCelebrationOverlay } from '../components/game/WinCelebrationOverlay';
 import { GameResultModal } from '../components/GameResultModal';
+import { LeaveMatchModal } from '../components/LeaveMatchModal';
 import {
   GameScreenLayout,
   GameLoadingIndicator,
@@ -78,11 +79,13 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
     isBotThinking,
     lastRollResult,
     pollSyncVersion,
+    error: storeError,
     fetchMatch,
     syncMatch,
     rollDice,
     triggerBotTurn,
     updateFromWebSocket,
+    findOnlineMatch,
   } = useGameStore();
 
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -99,7 +102,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
   // SFX preloader and match start sound on mount
   useEffect(() => {
     preloadGameSounds();
-    if (soundEnabled) {
+    if (soundEnabledRef.current) {
       playSound('matchStart');
     }
   }, []);
@@ -206,6 +209,9 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
   const [demoLastMoveMessage, setDemoLastMoveMessage] = useState<string | null>(null);
   const [demoLastEventType, setDemoLastEventType] = useState<'NORMAL' | 'SNAKE' | 'LADDER' | 'WIN' | null>(null);
   const [lastRollByPlayer, setLastRollByPlayer] = useState<Record<string, number>>({});
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [isRematchLoading, setIsRematchLoading] = useState(false);
+  const [rematchError, setRematchError] = useState<string | null>(null);
 
   // Animated display positions for each player (for tile-by-tile hopping)
   const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
@@ -669,6 +675,13 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
     });
   };
 
+  const handleDemoRollRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    handleDemoRollRef.current = () => {
+      void handleDemoRoll();
+    };
+  });
+
   // Demo bot automated turn
   useEffect(() => {
     if (!isDemo || !demoMatch || demoMatch.status !== 'IN_PROGRESS' || demoIsRolling || isAnimatingPawn) {
@@ -679,22 +692,26 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
     );
     if (isBotPlayer(currentTurnPlayer)) {
       const timer = setTimeout(() => {
-        handleDemoRoll();
+        handleDemoRollRef.current();
       }, getOpponentTurnDelayMs(currentTurnPlayer));
       return () => clearTimeout(timer);
     }
   }, [isDemo, demoMatch, demoIsRolling, isAnimatingPawn]);
 
   // 15-Second Turn Timer per Classic Game Rules Section 5
-  const [turnTimerSeconds, setTurnTimerSeconds] = useState(15);
+  const turnKey = `${effectiveMatch?.id ?? ''}:${effectiveMatch?.currentTurnPlayerId ?? ''}`;
+  const [turnTimerState, setTurnTimerState] = useState<{ key: string; seconds: number }>({
+    key: turnKey,
+    seconds: 15,
+  });
+  const turnTimerSeconds = turnTimerState.key === turnKey ? turnTimerState.seconds : 15;
   const turnTimerRef = useRef<NodeJS.Timeout | null>(null);
   const timerHandledRef = useRef(false);
 
-  // Reset timer on turn change
+  // Reset timer handled flag on turn change
   useEffect(() => {
     timerHandledRef.current = false;
-    setTurnTimerSeconds(15);
-  }, [effectiveMatch?.currentTurnPlayerId]);
+  }, [turnKey]);
 
   // Countdown interval (pure state decrement; no side-effects inside setState!)
   useEffect(() => {
@@ -711,15 +728,18 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
     }
 
     turnTimerRef.current = setInterval(() => {
-      setTurnTimerSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+      setTurnTimerState((prev) => {
+        const currentSeconds = prev.key === turnKey ? prev.seconds : 15;
+        return { key: turnKey, seconds: currentSeconds > 0 ? currentSeconds - 1 : 0 };
+      });
     }, 1000);
 
     return () => {
       if (turnTimerRef.current) clearInterval(turnTimerRef.current);
     };
   }, [
-    effectiveMatch?.currentTurnPlayerId,
-    effectiveMatch?.status,
+    effectiveMatch,
+    turnKey,
     isRolling,
     demoIsRolling,
     isAnimatingPawn,
@@ -748,7 +768,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
 
     timerHandledRef.current = true;
     if (isDemo) {
-      handleDemoRoll();
+      handleDemoRollRef.current();
     } else if (isBotPlayer(activePlayer)) {
       triggerBotTurn();
     } else if (activePlayer.playerId === myPlayerId || activePlayer.id === myPlayerId) {
@@ -787,15 +807,21 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
   // Win celebration sequence: play studio fanfare + show board celebration immediately on 100, then open result modal
   const isCompleted = Boolean(effectiveMatch && effectiveMatch.status === 'COMPLETED');
   const matchWinnerId = effectiveMatch?.winnerId;
-  const [showResultModal, setShowResultModal] = useState(false);
-  const [showWinCelebration, setShowWinCelebration] = useState(false);
+  const [resultModalMatchId, setResultModalMatchId] = useState<string | null>(null);
+  const showResultModal = Boolean(effectiveMatch?.id && resultModalMatchId === effectiveMatch.id);
+  const showWinCelebration = Boolean(
+    isCompleted &&
+      matchWinnerId &&
+      effectiveMatch &&
+      !isAnimatingPawn &&
+      !isRolling &&
+      !demoIsRolling
+  );
   const completedEmittedRef = useRef<string | null>(null);
   const soundPlayedForMatchRef = useRef<string | null>(null);
   const resultDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setShowResultModal(false);
-    setShowWinCelebration(false);
     soundPlayedForMatchRef.current = null;
     if (resultDelayTimerRef.current) {
       clearTimeout(resultDelayTimerRef.current);
@@ -818,8 +844,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
     const financials = computeMatchFinancials(effectiveMatch, myPlayerId);
     const isHumanWinner = financials.isWinner;
 
-    // Fire celebration animation + outcome sound immediately as pawn reaches Square 100
-    setShowWinCelebration(true);
+    // Fire outcome sound immediately as pawn reaches Square 100
     if (soundPlayedForMatchRef.current !== effectiveMatch.id) {
       soundPlayedForMatchRef.current = effectiveMatch.id;
       if (soundEnabledRef.current) {
@@ -831,8 +856,9 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
       return;
     }
 
+    const activeMatchId = effectiveMatch.id;
     resultDelayTimerRef.current = setTimeout(() => {
-      setShowResultModal(true);
+      setResultModalMatchId(activeMatchId);
 
       if (completedEmittedRef.current !== effectiveMatch.id) {
         completedEmittedRef.current = effectiveMatch.id;
@@ -893,7 +919,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
       ...p,
       position: displayPositions[p.playerId] !== undefined ? displayPositions[p.playerId] : p.position,
     }));
-  }, [effectiveMatch?.players, displayPositions]);
+  }, [effectiveMatch, displayPositions]);
 
   if (isLoading && !effectiveMatch) {
     return (
@@ -913,18 +939,19 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
                 <Dices className="w-6 h-6 text-[#8A4810]" />
               </div>
               <p className="font-display font-bold text-sm text-[#3D1E0B]">
-                Match not found or expired.
+                {storeError || 'Match not found or expired.'}
               </p>
               <div className="flex flex-col gap-2 pt-2">
                 <GameButton
                   variant="green"
                   size="md"
                   onClick={() => {
-                    navigate('/board/preview');
-                    window.location.reload();
+                    if (matchId) {
+                      void fetchMatch(matchId);
+                    }
                   }}
                 >
-                  Open Board Preview
+                  Retry Connection
                 </GameButton>
                 <GameButton variant="wood" size="sm" onClick={() => navigate('/home')}>
                   Back to Home
@@ -955,9 +982,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
             if (isCompleted || isDemo) {
               navigate('/home');
             } else {
-              if (window.confirm('Are you sure you want to leave? Your match progress will be saved.')) {
-                navigate('/home');
-              }
+              setShowLeaveModal(true);
             }
           }}
           className="w-8 h-8 rounded-lg border border-[#C97B22]/75 shadow-[0_3px_8px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,222,158,0.28)] flex items-center justify-center hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0"
@@ -985,6 +1010,14 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
             <span className="px-1 py-[1px] rounded bg-[#140701] border border-[#6E3610] text-[9px] font-black text-[#D6B484] leading-none shrink-0">
               {effectiveMatch.maxPlayers || effectiveMatch.players.length}P
             </span>
+            {!isDemo && (
+              <span
+                title="Server-verified RNG Round ID"
+                className="hidden sm:inline-block px-1.5 py-[1px] rounded bg-[#072B16]/85 border border-[#15803D]/60 text-[9px] font-bold text-[#86EFAC] leading-none shrink-0"
+              >
+                SL-{effectiveMatch.id.replace(/-/g, '').toUpperCase().slice(0, 6)}
+              </span>
+            )}
           </div>
 
           <span className="w-[1px] h-3.5 bg-[#7C3F14]/80 shrink-0" />
@@ -1091,6 +1124,37 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
       <GameResultModal
         isOpen={showResultModal}
         match={effectiveMatch}
+        isRematchLoading={isRematchLoading}
+        rematchError={rematchError}
+        onRematch={
+          isDemo
+            ? undefined
+            : async () => {
+                setRematchError(null);
+                setIsRematchLoading(true);
+                try {
+                  const myPlayer = effectiveMatch.players.find(
+                    (p) => p.playerId === myPlayerId || p.id === myPlayerId
+                  );
+                  const myColor = myPlayer?.tokenColor || preferredColorParam || 'RED';
+                  const nextMatch = await findOnlineMatch(
+                    effectiveMatch.roomId || 'room-classic',
+                    myColor,
+                    effectiveMatch.maxPlayers,
+                    effectiveMatch.entryFee
+                  );
+                  if (nextMatch) {
+                    navigate(`/board/${nextMatch.id}`);
+                  } else {
+                    setRematchError(
+                      useGameStore.getState().error || 'Unable to start rematch. Check your balance.'
+                    );
+                  }
+                } finally {
+                  setIsRematchLoading(false);
+                }
+              }
+        }
         onPlayAgain={() => {
           if (isDemo) {
             window.location.reload();
@@ -1099,6 +1163,16 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
           }
         }}
         onViewHistory={() => navigate('/history')}
+      />
+
+      {/* 6. Animated Wooden Leave Match Confirmation Modal */}
+      <LeaveMatchModal
+        isOpen={showLeaveModal}
+        onCancel={() => setShowLeaveModal(false)}
+        onConfirmLeave={() => {
+          setShowLeaveModal(false);
+          navigate('/home');
+        }}
       />
     </GameScreenLayout>
   );

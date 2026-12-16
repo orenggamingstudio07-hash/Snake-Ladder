@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, Play, Users } from 'lucide-react';
 import { useRoomStore } from '../store/useRoomStore';
@@ -125,36 +125,7 @@ export const MatchmakingPage: React.FC = () => {
     if (selectedRoom?.id) return selectedRoom.id;
     return 'room-classic';
   });
-  const userSelectedRoomRef = useRef(false);
-
-  useEffect(() => {
-    if (userSelectedRoomRef.current) {
-      return;
-    }
-    if (entryFeeParam) {
-      const parsedFee = Number(entryFeeParam);
-      const matchedByFee = availableRooms.find((r) => Number(r.entryFee) === parsedFee);
-      if (matchedByFee) {
-        setActiveRoomId(matchedByFee.id);
-        return;
-      }
-    }
-    if (roomIdParam) {
-      const matchedById = availableRooms.find((r) => r.id === roomIdParam);
-      if (matchedById) {
-        setActiveRoomId(matchedById.id);
-        return;
-      }
-    }
-    setActiveRoomId((prev) => {
-      if (availableRooms.some((r) => r.id === prev)) {
-        return prev;
-      }
-      const classicRoom =
-        availableRooms.find((r) => r.name.toLowerCase().includes('classic')) || availableRooms[0];
-      return classicRoom ? classicRoom.id : prev;
-    });
-  }, [availableRooms, roomIdParam, entryFeeParam]);
+  const [hasUserSelectedRoom, setHasUserSelectedRoom] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -163,12 +134,22 @@ export const MatchmakingPage: React.FC = () => {
   }, [cancelMatchmaking]);
 
   const activeRoom = useMemo(() => {
+    const matchedByFee =
+      !hasUserSelectedRoom && entryFeeParam
+        ? availableRooms.find((r) => Number(r.entryFee) === Number(entryFeeParam))
+        : undefined;
+    const matchedById =
+      !hasUserSelectedRoom && roomIdParam
+        ? availableRooms.find((r) => r.id === roomIdParam)
+        : undefined;
+    const targetRoomId = matchedByFee?.id || matchedById?.id || activeRoomId;
+
     const base =
-      availableRooms.find((r) => r.id === activeRoomId) ||
+      availableRooms.find((r) => r.id === targetRoomId) ||
       availableRooms.find((r) => r.name.toLowerCase().includes('classic')) ||
       availableRooms[0];
 
-    const customFee = !userSelectedRoomRef.current && entryFeeParam ? Number(entryFeeParam) : NaN;
+    const customFee = !hasUserSelectedRoom && entryFeeParam ? Number(entryFeeParam) : NaN;
     const rawFee = Number.isFinite(customFee) && customFee > 0 ? customFee : base.entryFee;
     const financials = computeRoomFinancials(
       rawFee,
@@ -184,10 +165,10 @@ export const MatchmakingPage: React.FC = () => {
       commissionAmount: financials.commissionAmount,
       winUpTo: financials.winningAmount,
     };
-  }, [availableRooms, activeRoomId, entryFeeParam, selectedPlayers]);
+  }, [availableRooms, activeRoomId, roomIdParam, entryFeeParam, hasUserSelectedRoom, selectedPlayers]);
 
   const handleSelectRoom = (room: GameRoom) => {
-    userSelectedRoomRef.current = true;
+    setHasUserSelectedRoom(true);
     setActiveRoomId(room.id);
     selectRoom(room);
   };

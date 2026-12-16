@@ -35,6 +35,10 @@ public class AdminRoomRequest {
     @DecimalMin(value = "0.00", message = "Win up to cannot be negative")
     private BigDecimal winUpTo;
 
+    @Min(value = 0, message = "Second prize share cannot be negative")
+    @Max(value = 50, message = "Second prize share cannot exceed 50%")
+    private Integer secondPrizePercent;
+
     @Builder.Default
     private boolean enabled = true;
 }

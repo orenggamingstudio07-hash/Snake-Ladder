@@ -16,7 +16,7 @@ app:
   game:
     commission-rate: ${COMMISSION_RATE:0.05}
   gamotech:
-    operations-base-url: ${OPERATIONS_API_URL:${GAMOTECH_OPERATIONS_URL:https://operations.dpbossking.com}}
+    operations-base-url: ${OPERATIONS_API_URL:${GAMOTECH_OPERATIONS_URL:https://operations.oreng.in}}
     internal-key: ${INTERNAL_SERVICE_KEY:${GAMOTECH_INTERNAL_KEY:}}
     connect-timeout-ms: ${GAMOTECH_CONNECT_TIMEOUT_MS:4000}
     read-timeout-ms: ${GAMOTECH_READ_TIMEOUT_MS:6000}

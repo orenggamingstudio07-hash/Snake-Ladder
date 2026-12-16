@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Play } from 'lucide-react';
+import { Play, RotateCcw } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
+import { clearActiveMatchId, getPersistedActiveMatchId, useGameStore } from '../store/useGameStore';
+import { getMatchApi } from '../services/api';
 import {
   GameScreenLayout,
   GameButton,
@@ -22,11 +24,48 @@ export const HomePage: React.FC = () => {
 
   const [isRulesOpen, setIsRulesOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const currentMatch = useGameStore((s) => s.currentMatch);
+  const [resumableMatchId, setResumableMatchId] = useState<string | null>(() => {
+    if (currentMatch?.status === 'IN_PROGRESS' && !currentMatch.id.startsWith('demo') && currentMatch.id !== 'preview') {
+      return currentMatch.id;
+    }
+    return getPersistedActiveMatchId();
+  });
 
   useEffect(() => {
     initAuth();
     fetchRooms();
   }, [initAuth, fetchRooms]);
+
+  useEffect(() => {
+    const candidateId =
+      currentMatch?.status === 'IN_PROGRESS' && !currentMatch.id.startsWith('demo') && currentMatch.id !== 'preview'
+        ? currentMatch.id
+        : getPersistedActiveMatchId();
+
+    if (!candidateId) return;
+
+    let cancelled = false;
+    void getMatchApi(candidateId)
+      .then((match) => {
+        if (cancelled) return;
+        if (match?.status === 'IN_PROGRESS') {
+          setResumableMatchId(match.id);
+        } else {
+          clearActiveMatchId(candidateId);
+          setResumableMatchId(null);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        clearActiveMatchId(candidateId);
+        setResumableMatchId(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentMatch?.id, currentMatch?.status]);
 
   const handleStartMatch = () => {
     const entryFeeParam = searchParams.get('entryFee');
@@ -84,6 +123,18 @@ export const HomePage: React.FC = () => {
           >
             Play
           </GameButton>
+
+          {resumableMatchId && (
+            <GameButton
+              variant="gold"
+              size="sm"
+              withHangingRopes={false}
+              icon={<RotateCcw className="w-4 h-4 text-[#451A03]" />}
+              onClick={() => navigate(`/board/${resumableMatchId}`)}
+            >
+              Resume Active Match
+            </GameButton>
+          )}
 
           <span className="block text-center text-[11px] font-medium text-[#D6B484]/85 tracking-wide">
             1-100 Standard Board • 2-4 Players

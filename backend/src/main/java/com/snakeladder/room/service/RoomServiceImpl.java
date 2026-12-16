@@ -79,6 +79,7 @@ public class RoomServiceImpl implements RoomService {
                 .commissionRate(effectiveCommissionRate)
                 .commissionAmount(commissionAmount)
                 .winUpTo(winUpTo)
+                .secondPrizePercent(room.getSecondPrizePercent() != null ? room.getSecondPrizePercent() : 0)
                 .enabled(room.isEnabled())
                 .createdAt(room.getCreatedAt())
                 .build();

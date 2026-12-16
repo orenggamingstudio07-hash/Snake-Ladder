@@ -83,7 +83,7 @@ public class AdminServiceImpl implements AdminService {
     @Value("${app.game.commission-rate:0.05}")
     private BigDecimal commissionRate;
 
-    @Value("${app.gamotech.operations-base-url:https://operations.dpbossking.com}")
+    @Value("${app.gamotech.operations-base-url:https://operations.oreng.in}")
     private String gamotechOperationsUrl;
 
     @Override
@@ -198,12 +198,17 @@ public class AdminServiceImpl implements AdminService {
                 ? request.getWinUpTo().setScale(2, RoundingMode.HALF_UP)
                 : computeDefaultWinUpTo(entryFee, maxPlayers);
 
+        int secondPrizePercent = (maxPlayers >= 3 && request.getSecondPrizePercent() != null)
+                ? Math.max(0, Math.min(50, request.getSecondPrizePercent()))
+                : 0;
+
         GameRoom saved = roomRepository.save(GameRoom.builder()
                 .name(request.getName().trim())
                 .roomCode(code)
                 .entryFee(entryFee)
                 .maxPlayers(maxPlayers)
                 .winUpTo(winUpTo)
+                .secondPrizePercent(secondPrizePercent)
                 .enabled(request.isEnabled())
                 .build());
         return toRoomDto(saved);
@@ -225,11 +230,16 @@ public class AdminServiceImpl implements AdminService {
                 ? request.getWinUpTo().setScale(2, RoundingMode.HALF_UP)
                 : computeDefaultWinUpTo(entryFee, maxPlayers);
 
+        int secondPrizePercent = (maxPlayers >= 3 && request.getSecondPrizePercent() != null)
+                ? Math.max(0, Math.min(50, request.getSecondPrizePercent()))
+                : 0;
+
         room.setName(request.getName().trim());
         room.setRoomCode(newCode);
         room.setEntryFee(entryFee);
         room.setMaxPlayers(maxPlayers);
         room.setWinUpTo(winUpTo);
+        room.setSecondPrizePercent(secondPrizePercent);
         room.setEnabled(request.isEnabled());
         room.setUpdatedAt(Instant.now());
 
@@ -719,6 +729,7 @@ public class AdminServiceImpl implements AdminService {
                 .commissionRate(rate)
                 .commissionAmount(commissionAmount)
                 .winUpTo(winUpTo)
+                .secondPrizePercent(room.getSecondPrizePercent() != null ? room.getSecondPrizePercent() : 0)
                 .enabled(room.isEnabled())
                 .createdAt(room.getCreatedAt())
                 .build();

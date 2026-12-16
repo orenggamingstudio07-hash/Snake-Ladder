@@ -49,6 +49,7 @@ export interface GameRoom {
   commissionRate: number;
   commissionAmount: number;
   winUpTo: number;
+  secondPrizePercent?: number;
   enabled: boolean;
   createdAt?: string;
 }
@@ -87,6 +88,9 @@ export interface SettlementDto {
   totalPool: number;
   commissionAmount: number;
   prizeAmount: number;
+  runnerUpId?: string | null;
+  runnerUpName?: string | null;
+  runnerUpPrizeAmount?: number | null;
   operatorBalance?: number | null;
   status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REVERTED';
 }

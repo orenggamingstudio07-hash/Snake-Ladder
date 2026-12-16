@@ -63,6 +63,15 @@ public class Settlement {
     @Field("commission_amount")
     private BigDecimal commissionAmount = BigDecimal.ZERO;
 
+    @Field("runner_up_id")
+    private UUID runnerUpId;
+
+    @Field("runner_up_name")
+    private String runnerUpName;
+
+    @Field("runner_up_prize_amount")
+    private BigDecimal runnerUpPrizeAmount;
+
     @NotNull
     @Field("status")
     private SettlementStatus status;

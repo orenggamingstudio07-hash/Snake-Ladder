@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trophy, RotateCcw, History } from 'lucide-react';
+import { Trophy, RotateCcw, History, ShieldCheck } from 'lucide-react';
 import type { GameMatchDto } from '../types';
 import { useAuthStore } from '../store/useAuthStore';
 import { useGameStore } from '../store/useGameStore';
@@ -13,8 +13,16 @@ interface GameResultModalProps {
   isOpen: boolean;
   match: GameMatchDto | null;
   onPlayAgain: () => void;
+  onRematch?: () => Promise<void> | void;
+  isRematchLoading?: boolean;
+  rematchError?: string | null;
   onViewHistory: () => void;
 }
+
+const formatRoundId = (matchId: string): string => {
+  const clean = matchId.replace(/-/g, '').toUpperCase();
+  return `SL-${clean.slice(0, 6)}`;
+};
 
 /**
  * Hand-Crafted Wooden Game Result Modal
@@ -23,6 +31,9 @@ export const GameResultModal: React.FC<GameResultModalProps> = ({
   isOpen,
   match,
   onPlayAgain,
+  onRematch,
+  isRematchLoading = false,
+  rematchError = null,
   onViewHistory,
 }) => {
   const { user } = useAuthStore();
@@ -35,15 +46,18 @@ export const GameResultModal: React.FC<GameResultModalProps> = ({
   const effectivePlayerId = user?.id || localPlayerId || getPersistedMatchPlayerId(match.id);
   const {
     entryFee,
-    maxPlayers,
-    totalPool,
-    commissionAmount: commission,
-    winningAmount,
     isWinner: isHumanWinner,
     yourWinning,
-    netProfitLoss,
   } = computeMatchFinancials(match, effectivePlayerId);
-  const isProfit = netProfitLoss >= 0;
+
+  const runnerUpPrize = Number(match.settlement?.runnerUpPrizeAmount || 0);
+  const isPaidRunnerUp =
+    !isHumanWinner &&
+    Boolean(effectivePlayerId && match.settlement?.runnerUpId === effectivePlayerId) &&
+    runnerUpPrize > 0;
+  const displayWinning = isHumanWinner ? yourWinning : isPaidRunnerUp ? runnerUpPrize : 0;
+  const hasWonMoney = isHumanWinner || isPaidRunnerUp;
+  const roundId = formatRoundId(match.id);
 
   return (
     <AnimatePresence>
@@ -95,68 +109,48 @@ export const GameResultModal: React.FC<GameResultModalProps> = ({
                     : 'bg-gradient-to-b from-[#5A290B] to-[#2B1103] text-[#FDE68A] border-[#C97B22]/85'
                 }`}
               >
-                {isHumanWinner ? 'You Won' : 'Match Complete'}
+                {isHumanWinner ? 'You Won' : isPaidRunnerUp ? '2nd Place' : 'Match Complete'}
               </motion.div>
 
-              {/* Winner Name */}
-              <div className="text-center">
+              {/* Winner Name + Round ID & Server RNG Badge */}
+              <div className="text-center space-y-1">
                 <div className="font-display font-bold text-lg text-[#3D1E0B] tracking-wide">
                   {winnerPlayer?.displayName || match.winnerName || 'Winner'}
                 </div>
                 <div className="text-xs font-medium text-[#7C3F14]">
                   {isHumanWinner
                     ? 'Prize settled to your match balance.'
-                    : 'Opponent reached square 100 first.'}
+                    : isPaidRunnerUp
+                      ? '2nd place split prize credited to your balance.'
+                      : 'Opponent reached square 100 first.'}
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#3D1E0B]/10 border border-[#C97B22]/35 text-[10px] font-bold text-[#5C2809]">
+                  <ShieldCheck className="w-3 h-3 text-[#15803D]" />
+                  <span>{roundId}</span>
+                  <span>•</span>
+                  <span>Server RNG</span>
                 </div>
               </div>
 
-              {/* Settlement Financials Box */}
-              <div className="w-full bg-[#FFFDF7] border border-[#C97B22]/45 rounded-2xl p-3 text-xs space-y-1.5 shadow-xs tabular-nums">
-                <div className="flex justify-between items-center py-0.5 border-b border-[#C97B22]/20">
+              {/* Compact Match Summary Box */}
+              <div className="w-full bg-[#FFFDF7] border border-[#C97B22]/45 rounded-2xl p-3.5 text-sm space-y-2 shadow-xs tabular-nums">
+                <div className="flex justify-between items-center pb-1.5 border-b border-[#C97B22]/20">
                   <span className="text-[#7C3F14] font-semibold">Entry Fee</span>
                   <span className="font-display font-bold text-[#3D1E0B]">
                     {formatRupees(entryFee)}
                   </span>
                 </div>
-                <div className="flex justify-between items-center py-0.5 border-b border-[#C97B22]/20">
-                  <span className="text-[#7C3F14] font-semibold">Total Pool ({maxPlayers}P)</span>
-                  <span className="font-display font-bold text-[#3D1E0B]">
-                    {formatRupees(totalPool)}
+                <div className="flex justify-between items-center">
+                  <span className="text-[#3D1E0B] font-display font-bold">
+                    {isHumanWinner ? 'Prize Won' : isPaidRunnerUp ? '2nd Place Prize' : 'Your Winning'}
                   </span>
-                </div>
-                <div className="flex justify-between items-center py-0.5 border-b border-[#C97B22]/20">
-                  <span className="text-[#7C3F14] font-semibold">Platform Fee (5%)</span>
-                  <span className="font-display font-bold text-[#DC2626]">
-                    -{formatRupees(commission)}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center py-0.5 border-b border-[#C97B22]/20">
-                  <span className="text-[#7C3F14] font-semibold">Winner Prize</span>
-                  <span className="font-display font-bold text-[#3D1E0B]">
-                    {formatRupees(winningAmount)}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center py-0.5 border-b border-[#C97B22]/20">
-                  <span className="text-[#7C3F14] font-semibold">
-                    {isHumanWinner ? 'You Won' : 'Your Winning'}
-                  </span>
-                  <span className={`font-display font-bold ${isHumanWinner ? 'text-[#15803D]' : 'text-[#7C3F14]'}`}>
-                    {isHumanWinner ? `+${formatRupees(yourWinning)}` : formatRupees(0)}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center pt-1">
-                  <span className="text-[#3D1E0B] font-display font-bold uppercase text-[11px]">
-                    {isProfit ? 'Net Profit' : 'Net Loss'}
-                  </span>
-                  <span className={`font-display font-bold text-base ${isProfit ? 'text-[#15803D]' : 'text-[#DC2626]'}`}>
-                    {isProfit
-                      ? `+${formatRupees(netProfitLoss)}`
-                      : `-${formatRupees(Math.abs(netProfitLoss))}`}
+                  <span className={`font-display font-bold text-base ${hasWonMoney ? 'text-[#15803D]' : 'text-[#DC2626]'}`}>
+                    {hasWonMoney ? `+${formatRupees(displayWinning)}` : formatRupees(0)}
                   </span>
                 </div>
                 {operatorBalance !== null && (
-                  <div className="flex justify-between items-center pt-1.5 mt-1 border-t border-[#C97B22]/25">
-                    <span className="text-[#7C3F14] font-semibold">Updated Balance</span>
+                  <div className="flex justify-between items-center pt-1.5 border-t border-[#C97B22]/20 text-xs">
+                    <span className="text-[#7C3F14] font-semibold">Balance</span>
                     <span className="font-display font-bold text-[#3D1E0B]">
                       {formatRupees(
                         isHumanWinner && match.settlement?.operatorBalance != null
@@ -168,25 +162,43 @@ export const GameResultModal: React.FC<GameResultModalProps> = ({
                 )}
               </div>
 
+              {rematchError && (
+                <div className="w-full rounded-xl bg-red-50 border border-red-300 px-3 py-2 text-center text-xs font-semibold text-red-700">
+                  {rematchError}
+                </div>
+              )}
+
               {/* Wooden Action Buttons */}
               <div className="w-full space-y-2 pt-1">
                 <GameButton
                   variant="green"
                   size="md"
+                  isLoading={isRematchLoading}
                   icon={<RotateCcw className="w-5 h-5 text-white" />}
-                  onClick={onPlayAgain}
+                  onClick={onRematch ?? onPlayAgain}
                 >
-                  Play Again
+                  {onRematch && entryFee > 0 ? `Rematch (${formatRupees(entryFee)})` : 'Play Again'}
                 </GameButton>
 
-                <button
-                  type="button"
-                  onClick={onViewHistory}
-                  className="w-full py-2.5 rounded-full text-xs font-display font-black text-[#5A2C0D] uppercase tracking-wider hover:underline flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <History className="w-3.5 h-3.5" />
-                  View Match History
-                </button>
+                <div className="flex items-center justify-center gap-4">
+                  {onRematch && (
+                    <button
+                      type="button"
+                      onClick={onPlayAgain}
+                      className="py-2 text-xs font-display font-black text-[#7C3F14] uppercase tracking-wider hover:underline cursor-pointer"
+                    >
+                      Change Table
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onViewHistory}
+                    className="py-2 text-xs font-display font-black text-[#5A2C0D] uppercase tracking-wider hover:underline flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <History className="w-3.5 h-3.5" />
+                    Match History
+                  </button>
+                </div>
               </div>
             </div>
           </WoodenParchmentCard>

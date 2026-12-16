@@ -2,7 +2,8 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { squareToPoint, getTokenOffset } from '../../utils/boardCoordinates';
 import type { TokenColor } from '../../types';
-import { getWoodPalette, TurnedWoodPawnBody } from './TurnedWoodPawn';
+import { TurnedWoodPawnBody } from './TurnedWoodPawn';
+import { getWoodPalette } from './woodPawnPalettes';
 
 interface PlayerTokenProps {
   id: string;
@@ -38,18 +39,21 @@ export const PlayerToken: React.FC<PlayerTokenProps> = React.memo(({
 }) => {
   const basePoint = squareToPoint(position);
   const offset = getTokenOffset(indexOnSquare, totalOnSquare);
-  const rawX = overrideCoordinates ? overrideCoordinates.x : basePoint.x + offset.x;
+  // Keep multi-token offsets compact so all 3D pawns stay neatly inside the 110x110 square
+  const compactScale = totalOnSquare >= 3 ? 0.84 : totalOnSquare === 2 ? 0.92 : 1;
+  const rawX = overrideCoordinates ? overrideCoordinates.x : basePoint.x + offset.x * compactScale;
   const targetX = position <= 0 && !overrideCoordinates ? Math.max(48, rawX) : rawX;
-  const targetY = overrideCoordinates ? overrideCoordinates.y : basePoint.y + offset.y + 8;
+  const targetY = overrideCoordinates ? overrideCoordinates.y : basePoint.y + offset.y * compactScale + 6;
+  const pawnScale = totalOnSquare >= 3 ? 1.0 : totalOnSquare === 2 ? 1.14 : 1.28;
 
   const cfg = getWoodPalette(color);
   const animX = slidingPath?.x && slidingPath.x.length > 0 ? slidingPath.x : targetX;
   const animY = slidingPath?.y && slidingPath.y.length > 0 ? slidingPath.y : targetY;
 
   const displayLabel = name.slice(0, 8);
-  const pillWidth = Math.max(76, Math.min(118, displayLabel.length * 11.5 + 22));
+  const pillWidth = Math.max(66, Math.min(104, displayLabel.length * 10 + 20));
   const halfPill = pillWidth / 2;
-  const pillHeight = 27;
+  const pillHeight = 23;
   const halfHeight = pillHeight / 2;
 
   return (
@@ -65,38 +69,37 @@ export const PlayerToken: React.FC<PlayerTokenProps> = React.memo(({
       transition={
         isSliding
           ? {
-              x: { duration: 1.25, ease: 'linear' },
-              y: { duration: 1.25, ease: 'linear' },
-              scale: { duration: 0.22, ease: 'easeOut' },
-            }
+            x: { duration: 1.25, ease: 'linear' },
+            y: { duration: 1.25, ease: 'linear' },
+            scale: { duration: 0.22, ease: 'easeOut' },
+          }
           : isKnockedOut
-          ? {
+            ? {
               duration: 0.45,
               ease: 'easeInOut',
             }
-          : isClimbingLadder
-          ? {
-              duration: 0.62,
-              ease: [0.32, 0, 0.22, 1],
-            }
-          : {
-              duration: 0.19,
-              ease: [0.22, 1, 0.36, 1],
-            }
+            : isClimbingLadder
+              ? {
+                duration: 0.62,
+                ease: [0.32, 0, 0.22, 1],
+              }
+              : {
+                duration: 0.19,
+                ease: [0.22, 1, 0.36, 1],
+              }
       }
-      className={`player-token-cone ${
-        isSliding || isKnockedOut ? 'pointer-events-none z-50 filter drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]' : ''
-      }`}
+      className={`player-token-cone ${isSliding || isKnockedOut ? 'pointer-events-none z-50 filter drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]' : ''
+        }`}
     >
       <TurnedWoodPawnBody
         uid={`board-${id}-${color}`}
         color={color}
         isCurrentTurn={isCurrentTurn}
-        scale={1.52}
+        scale={pawnScale}
       />
 
       {/* Crisp Anchored Player Nameplate Badge */}
-      <g transform="translate(0, -58)">
+      <g transform={`translate(0, ${totalOnSquare > 1 ? -40 : -46})`}>
         <rect
           x={-halfPill}
           y={-halfHeight + 2.5}
@@ -131,10 +134,10 @@ export const PlayerToken: React.FC<PlayerTokenProps> = React.memo(({
         />
         <text
           x="0"
-          y="5.8"
+          y="5"
           textAnchor="middle"
           fill="#FFFFFF"
-          fontSize="16.5"
+          fontSize="14"
           fontWeight="800"
           fontFamily="'Inter', 'Plus Jakarta Sans', system-ui, sans-serif"
           letterSpacing="0.2px"

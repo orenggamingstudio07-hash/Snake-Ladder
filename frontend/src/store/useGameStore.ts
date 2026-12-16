@@ -166,7 +166,7 @@ interface GameState {
     preferredColor: TokenColor,
     maxPlayers?: number,
     entryFee?: number
-  ) => Promise<GameMatchDto>;
+  ) => Promise<GameMatchDto | null>;
   fetchMatch: (matchId: string) => Promise<void>;
   syncMatch: (matchId: string) => Promise<void>;
   rollDice: () => Promise<DiceRollResultDto | null>;
@@ -178,8 +178,48 @@ interface GameState {
 const getRollSignature = (result: DiceRollResultDto): string =>
   `${result.matchId}:${result.playerId}:${result.fromPosition}:${result.toPosition}:${result.roll}:${result.nextTurnPlayerId ?? 'END'}`;
 
+const isRollGameOver = (result: DiceRollResultDto): boolean =>
+  Boolean(
+    result.isGameOver ??
+      (result as DiceRollResultDto & { gameOver?: boolean }).gameOver ??
+      result.winnerId
+  );
+
+const ACTIVE_MATCH_STORAGE_KEY = 'snl_active_match_id';
+
+export const getPersistedActiveMatchId = (): string | null => {
+  try {
+    return window.localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+};
+
+export const persistActiveMatchId = (matchId: string | null | undefined) => {
+  if (!matchId || matchId.startsWith('demo') || matchId === 'preview' || matchId.startsWith('bot-match-')) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(ACTIVE_MATCH_STORAGE_KEY, matchId);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+export const clearActiveMatchId = (matchId?: string) => {
+  try {
+    if (matchId) {
+      const current = window.localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
+      if (current && current !== matchId) return;
+    }
+    window.localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
 const isLocalSimulatedMatch = (matchId: string): boolean =>
-  matchId.startsWith('bot-match-') || matchId.startsWith('demo') || matchId === 'preview';
+  matchId.startsWith('demo') || matchId === 'preview';
 
 const resolveLocalPlayerId = (match: GameMatchDto): string | null => {
   const userId = useAuthStore.getState().user?.id;
@@ -328,6 +368,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       if (!res.match) return null;
       const resolvedPlayerId = res.playerId || playerId;
       persistMatchPlayerId(res.match.id, resolvedPlayerId);
+      if (res.match.status === 'IN_PROGRESS') {
+        persistActiveMatchId(res.match.id);
+      } else {
+        clearActiveMatchId(res.match.id);
+      }
       const authBal = res.operatorBalance ?? res.match.operatorBalance;
       if (authBal !== null && authBal !== undefined) {
         useOperatorStore.getState().setAuthoritativeBalance(authBal);
@@ -468,31 +513,17 @@ export const useGameStore = create<GameState>((set, get) => ({
         return null;
       }
       const clientErr = syncOperatorError(err);
-      if (clientErr) {
-        set({
-          matchmakingStatus: null,
-          isLoading: false,
-          isSearchingPlayers: false,
-          error: clientErr,
-        });
-        return null;
-      }
-      console.warn('Matchmaking API unavailable, falling back to local bot match instance', err);
-      const fallback = createFallbackMatch(roomId, preferredColor, user, maxPlayers, entryFee);
-      const resolvedPlayerId = fallback.players[0]?.playerId || playerId;
-      persistMatchPlayerId(fallback.id, resolvedPlayerId);
+      const serverErr =
+        clientErr ||
+        (err?.response?.data?.message as string | undefined) ||
+        'Game server is currently unavailable. Please try again.';
       set({
-        currentMatch: fallback,
-        localPlayerId: resolvedPlayerId,
-        matchedSummary: { realPlayersCount: 1, botsCount: Math.max(1, fallback.players.length - 1) },
         matchmakingStatus: null,
         isLoading: false,
         isSearchingPlayers: false,
-        error: null,
-        lastRollResult: null,
-        lastRollSignature: null,
+        error: serverErr,
       });
-      return fallback;
+      return null;
     }
   },
 
@@ -580,6 +611,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       });
       const resolvedPlayerId = resolveLocalPlayerId(match);
       persistMatchPlayerId(match.id, resolvedPlayerId);
+      if (match.status === 'IN_PROGRESS') {
+        persistActiveMatchId(match.id);
+      } else {
+        clearActiveMatchId(match.id);
+      }
       set({
         currentMatch: match,
         localPlayerId: resolvedPlayerId,
@@ -592,19 +628,16 @@ export const useGameStore = create<GameState>((set, get) => ({
       });
       return match;
     } catch (err: any) {
-      console.warn('Backend unavailable, creating local bot match instance', err);
-      const fallback = createFallbackMatch(roomId, preferredColor, user, maxPlayers, entryFee);
-      const resolvedPlayerId = fallback.players[0]?.playerId || null;
-      persistMatchPlayerId(fallback.id, resolvedPlayerId);
+      const clientErr = syncOperatorError(err);
+      const serverErr =
+        clientErr ||
+        (err?.response?.data?.message as string | undefined) ||
+        'Game server is currently unavailable. Please try again.';
       set({
-        currentMatch: fallback,
-        localPlayerId: resolvedPlayerId,
-        matchedSummary: { realPlayersCount: 1, botsCount: Math.max(1, fallback.players.length - 1) },
         isLoading: false,
-        error: null,
-        lastRollResult: null,
+        error: serverErr,
       });
-      return fallback;
+      return null;
     }
   },
 
@@ -616,8 +649,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
       return;
     }
-    // Client-side local bot matches and demo matches do not query backend
-    if (matchId.startsWith('bot-match-') || matchId.startsWith('demo') || matchId === 'preview') {
+    // Only explicit preview/demo routes run client-side without backend
+    if (isLocalSimulatedMatch(matchId)) {
       if (!existing || existing.id !== matchId) {
         const user = useAuthStore.getState().user;
         const fallback = createFallbackMatch('room-classic', 'RED', user);
@@ -632,6 +665,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       const match: GameMatchDto = await getMatchApi(matchId);
       const resolvedPlayerId = resolveLocalPlayerId(match);
       persistMatchPlayerId(match.id, resolvedPlayerId);
+      if (match.status === 'IN_PROGRESS') {
+        persistActiveMatchId(match.id);
+      } else {
+        clearActiveMatchId(match.id);
+      }
       set({
         currentMatch: match,
         localPlayerId: resolvedPlayerId,
@@ -646,11 +684,10 @@ export const useGameStore = create<GameState>((set, get) => ({
         set({ isLoading: false, error: null });
         return;
       }
-      const user = useAuthStore.getState().user;
-      const fallback = createFallbackMatch('room-classic', 'RED', user);
-      fallback.id = matchId;
-      const resolvedPlayerId = resolveLocalPlayerId(fallback);
-      set({ currentMatch: fallback, localPlayerId: resolvedPlayerId, isLoading: false, error: null });
+      const message =
+        (err?.response?.data?.message as string | undefined) ||
+        'Unable to reach game server. Please check your connection.';
+      set({ currentMatch: null, isLoading: false, error: message });
     }
   },
 
@@ -737,11 +774,15 @@ export const useGameStore = create<GameState>((set, get) => ({
       const result: DiceRollResultDto = await rollDiceApi(match.id, actingPlayerId);
       const signature = getRollSignature(result);
 
+      const gameOver = isRollGameOver(result);
+      if (gameOver) {
+        clearActiveMatchId(match.id);
+      }
       const updatedMatch: GameMatchDto = {
         ...match,
         currentTurnPlayerId: result.nextTurnPlayerId || match.currentTurnPlayerId,
         currentTurnPlayerName: result.nextTurnPlayerName || match.currentTurnPlayerName,
-        status: result.isGameOver ? 'COMPLETED' : match.status,
+        status: gameOver ? 'COMPLETED' : match.status,
         winnerId: result.winnerId,
         winnerName: result.winnerName,
         settlement: result.settlement || match.settlement,
@@ -800,11 +841,15 @@ export const useGameStore = create<GameState>((set, get) => ({
       const result: DiceRollResultDto = await rollForBotApi(match.id);
       const signature = getRollSignature(result);
 
+      const gameOver = isRollGameOver(result);
+      if (gameOver) {
+        clearActiveMatchId(match.id);
+      }
       const updatedMatch: GameMatchDto = {
         ...match,
         currentTurnPlayerId: result.nextTurnPlayerId || match.currentTurnPlayerId,
         currentTurnPlayerName: result.nextTurnPlayerName || match.currentTurnPlayerName,
-        status: result.isGameOver ? 'COMPLETED' : match.status,
+        status: gameOver ? 'COMPLETED' : match.status,
         winnerId: result.winnerId,
         winnerName: result.winnerName,
         settlement: result.settlement || match.settlement,
@@ -840,11 +885,15 @@ export const useGameStore = create<GameState>((set, get) => ({
       return;
     }
 
+    const gameOver = isRollGameOver(result);
+    if (gameOver) {
+      clearActiveMatchId(match.id);
+    }
     const updatedMatch: GameMatchDto = {
       ...match,
       currentTurnPlayerId: result.nextTurnPlayerId || match.currentTurnPlayerId,
       currentTurnPlayerName: result.nextTurnPlayerName || match.currentTurnPlayerName,
-      status: result.isGameOver ? 'COMPLETED' : match.status,
+      status: gameOver ? 'COMPLETED' : match.status,
       winnerId: result.winnerId,
       winnerName: result.winnerName,
       settlement: result.settlement || match.settlement,
@@ -861,6 +910,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   resetGame: () => {
     activeMatchmakingRunId++;
     finishActiveQueue(null);
+    clearActiveMatchId();
     set({
       currentMatch: null,
       localPlayerId: null,

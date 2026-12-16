@@ -39,6 +39,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +47,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -95,6 +97,8 @@ public class GameServiceImpl implements GameService {
         final GameMatch match;
         final List<MatchPlayer> players;
         long eventSeq;
+        volatile Instant turnStartedAt = Instant.now();
+        final Map<UUID, Integer> consecutiveTimeouts = new ConcurrentHashMap<>();
         volatile DiceRollResultDto lastRollResult;
         volatile SettlementDto cachedSettlement;
 
@@ -605,7 +609,7 @@ public class GameServiceImpl implements GameService {
                                     .extsess(ctx.extsess())
                                     .bet(entryFee)
                                     .win(BigDecimal.ZERO)
-                                    .gameType("spin")
+                                    .gameType("bet")
                                     .ttype(1)
                                     .roundid(roundIdStr)
                                     .tranid(betTranId)
@@ -663,8 +667,7 @@ public class GameServiceImpl implements GameService {
                 }
             } catch (RuntimeException ex) {
                 for (UUID pid : localReservedPlayers) {
-                    walletService.releaseReservation(pid, matchId);
-                    walletService.creditWinnings(pid, matchId, entryFee);
+                    walletService.refundEntryFee(pid, matchId, entryFee);
                 }
                 for (HumanParticipant prior : debitedHumans) {
                     OperatorContext priorCtx = prior.operatorContext();
@@ -847,7 +850,48 @@ public class GameServiceImpl implements GameService {
                 throw new IllegalStateException("It is not your turn!");
             }
 
+            state.consecutiveTimeouts.put(requestingPlayerId, 0);
             return executeTurn(state, requestingPlayerId);
+        }
+    }
+
+    @Scheduled(fixedDelay = 2_000L)
+    public void processTurnTimeouts() {
+        if (activeMatches.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (ActiveMatchState state : new ArrayList<>(activeMatches.values())) {
+            GameMatch match = state.match;
+            if (match.getStatus() != MatchStatus.IN_PROGRESS) {
+                continue;
+            }
+            Player currentTurn = match.getCurrentTurnPlayer();
+            if (currentTurn == null || currentTurn.isBot()) {
+                continue;
+            }
+            int missedCount = state.consecutiveTimeouts.getOrDefault(currentTurn.getId(), 0);
+            long timeoutMs = missedCount >= 3 ? 4_000L : 17_000L;
+            if (Duration.between(state.turnStartedAt, now).toMillis() < timeoutMs) {
+                continue;
+            }
+
+            synchronized (getMatchLock(match.getId())) {
+                if (match.getStatus() != MatchStatus.IN_PROGRESS) {
+                    continue;
+                }
+                Player lockedTurn = match.getCurrentTurnPlayer();
+                if (lockedTurn == null || lockedTurn.isBot() || !lockedTurn.getId().equals(currentTurn.getId())) {
+                    continue;
+                }
+                if (Duration.between(state.turnStartedAt, Instant.now()).toMillis() < timeoutMs) {
+                    continue;
+                }
+                int updatedMissed = state.consecutiveTimeouts.merge(lockedTurn.getId(), 1, Integer::sum);
+                log.info("Auto-rolling timed-out turn for player {} in match {} (missedTurns={})",
+                        lockedTurn.getId(), match.getId(), updatedMissed);
+                executeTurn(state, lockedTurn.getId());
+            }
         }
     }
 
@@ -955,6 +999,7 @@ public class GameServiceImpl implements GameService {
 
             match.setCurrentTurnPlayer(nextMp.getPlayer());
             match.setCurrentTurnPlayerId(nextMp.getPlayerId());
+            state.turnStartedAt = Instant.now();
 
             nextTurnPlayerId = nextMp.getPlayerId();
             nextTurnPlayerName = nextMp.getPlayer().getDisplayName();
@@ -1032,26 +1077,52 @@ public class GameServiceImpl implements GameService {
         }
 
         MatchFinancials financials = calculateFinancials(match, room, 2);
+        List<MatchPlayer> matchPlayers = matchPlayerRepository.findByMatchId(match.getId());
+
+        BigDecimal firstPrize = financials.prizeAmount();
+        Player runnerUp = null;
+        BigDecimal runnerUpPrize = null;
+
+        int secondPct = (room != null && room.getSecondPrizePercent() != null) ? room.getSecondPrizePercent() : 0;
+        if (financials.maxPlayers() >= 3 && secondPct > 0 && secondPct <= 50) {
+            MatchPlayer runnerUpMp = matchPlayers.stream()
+                    .filter(mp -> mp.getPlayerId() != null && !mp.getPlayerId().equals(winner.getId()))
+                    .max(Comparator.comparingInt(MatchPlayer::getPosition)
+                            .thenComparing(Comparator.comparingInt(MatchPlayer::getTurnOrder).reversed()))
+                    .orElse(null);
+            if (runnerUpMp != null && runnerUpMp.getPlayer() != null) {
+                runnerUp = runnerUpMp.getPlayer();
+                runnerUpPrize = financials.prizeAmount()
+                        .multiply(BigDecimal.valueOf(secondPct))
+                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                firstPrize = financials.prizeAmount().subtract(runnerUpPrize).setScale(2, RoundingMode.HALF_UP);
+            }
+        }
 
         Settlement settlement = Settlement.builder()
                 .match(match)
                 .matchId(match.getId())
                 .winner(winner)
                 .winnerId(winner.getId())
-                .prizeAmount(financials.prizeAmount())
+                .prizeAmount(firstPrize)
                 .commissionAmount(financials.commissionAmount())
+                .runnerUpId(runnerUp != null ? runnerUp.getId() : null)
+                .runnerUpName(runnerUp != null ? runnerUp.getDisplayName() : null)
+                .runnerUpPrizeAmount(runnerUpPrize)
                 .status(SettlementStatus.COMPLETED)
                 .build();
         settlement = settlementRepository.save(settlement);
 
         BigDecimal operatorWinnerBalance = null;
         boolean settledViaOperator = false;
+        boolean runnerUpSettledViaOperator = false;
         Map<UUID, OperatorContext> sessions = matchOperatorContexts.remove(match.getId());
+        String matchShort = match.getId().toString().replace("-", "").substring(0, 8);
+
         if (!winner.isBot() && gamotechWalletService != null && gamotechWalletService.isConfigured()) {
             OperatorContext winnerCtx = sessions != null ? sessions.get(winner.getId()) : null;
             if (winnerCtx != null && winnerCtx.isActive()) {
                 settledViaOperator = true;
-                String matchShort = match.getId().toString().replace("-", "").substring(0, 8);
                 String winnerShort = winner.getId().toString().replace("-", "").substring(0, 6);
                 String gidTag = (winnerCtx.gid() != null && !winnerCtx.gid().isBlank()) ? winnerCtx.gid().trim() : "snl";
                 OperatorWalletResponse winRes = gamotechWalletService.creditTransfer(
@@ -1062,8 +1133,8 @@ public class GameServiceImpl implements GameService {
                                 .userId(winnerCtx.userId())
                                 .extsess(winnerCtx.extsess())
                                 .bet(BigDecimal.ZERO)
-                                .win(financials.prizeAmount())
-                                .gameType("spin")
+                                .win(firstPrize)
+                                .gameType("win")
                                 .ttype(1)
                                 .roundid(match.getId().toString())
                                 .tranid(gidTag + "-" + matchShort + "-win-" + winnerShort)
@@ -1078,14 +1149,47 @@ public class GameServiceImpl implements GameService {
             }
         }
 
+        if (runnerUp != null && runnerUpPrize != null && runnerUpPrize.compareTo(BigDecimal.ZERO) > 0
+                && !runnerUp.isBot() && gamotechWalletService != null && gamotechWalletService.isConfigured()) {
+            OperatorContext runnerCtx = sessions != null ? sessions.get(runnerUp.getId()) : null;
+            if (runnerCtx != null && runnerCtx.isActive()) {
+                runnerUpSettledViaOperator = true;
+                String runnerShort = runnerUp.getId().toString().replace("-", "").substring(0, 6);
+                String gidTag = (runnerCtx.gid() != null && !runnerCtx.gid().isBlank()) ? runnerCtx.gid().trim() : "snl";
+                OperatorWalletResponse runnerRes = gamotechWalletService.creditTransfer(
+                        OperatorTransferRequest.builder()
+                                .token(runnerCtx.token())
+                                .partnerCode(runnerCtx.partnerCode())
+                                .gid(runnerCtx.gid())
+                                .userId(runnerCtx.userId())
+                                .extsess(runnerCtx.extsess())
+                                .bet(BigDecimal.ZERO)
+                                .win(runnerUpPrize)
+                                .gameType("win")
+                                .ttype(1)
+                                .roundid(match.getId().toString())
+                                .tranid(gidTag + "-" + matchShort + "-win2-" + runnerShort)
+                                .build()
+                );
+                if (!runnerRes.isStatus()) {
+                    log.error("Gamotech 2052 runner-up settlement failed for match {} runnerUp {}: {}",
+                            match.getId(), runnerUp.getId(), runnerRes.getMessage());
+                }
+            }
+        }
+
         if (walletService != null) {
-            for (MatchPlayer mp : matchPlayerRepository.findByMatchId(match.getId())) {
+            for (MatchPlayer mp : matchPlayers) {
                 if (mp.getPlayerId() != null) {
                     walletService.releaseReservation(mp.getPlayerId(), match.getId());
                 }
             }
             if (!settledViaOperator && !winner.isBot() && !winner.isGuest()) {
-                walletService.creditWinnings(winner.getId(), match.getId(), financials.prizeAmount());
+                walletService.creditWinnings(winner.getId(), match.getId(), firstPrize);
+            }
+            if (runnerUp != null && runnerUpPrize != null && runnerUpPrize.compareTo(BigDecimal.ZERO) > 0
+                    && !runnerUpSettledViaOperator && !runnerUp.isBot() && !runnerUp.isGuest()) {
+                walletService.creditWinnings(runnerUp.getId(), match.getId(), runnerUpPrize);
             }
         }
 
@@ -1098,7 +1202,10 @@ public class GameServiceImpl implements GameService {
                 .entryFee(financials.entryFee())
                 .totalPool(financials.totalPool())
                 .commissionAmount(financials.commissionAmount())
-                .prizeAmount(financials.prizeAmount())
+                .prizeAmount(firstPrize)
+                .runnerUpId(runnerUp != null ? runnerUp.getId() : null)
+                .runnerUpName(runnerUp != null ? runnerUp.getDisplayName() : null)
+                .runnerUpPrizeAmount(runnerUpPrize)
                 .operatorBalance(operatorWinnerBalance)
                 .status(settlement.getStatus())
                 .build();
@@ -1136,6 +1243,9 @@ public class GameServiceImpl implements GameService {
                                 .totalPool(financials.totalPool())
                                 .commissionAmount(s.getCommissionAmount())
                                 .prizeAmount(s.getPrizeAmount())
+                                .runnerUpId(s.getRunnerUpId())
+                                .runnerUpName(s.getRunnerUpName())
+                                .runnerUpPrizeAmount(s.getRunnerUpPrizeAmount())
                                 .status(s.getStatus())
                                 .build();
                     })
@@ -1345,8 +1455,18 @@ public class GameServiceImpl implements GameService {
                     : calculateFinancials(match, room, playersCount).prizeAmount();
 
             boolean isWinner = resolvedPlayerId.equals(match.getWinnerId());
-            BigDecimal win = isWinner ? prizeAmount : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-            BigDecimal profitLoss = isWinner
+            boolean isPaidRunnerUp = !isWinner
+                    && settlement != null
+                    && resolvedPlayerId.equals(settlement.getRunnerUpId())
+                    && settlement.getRunnerUpPrizeAmount() != null
+                    && settlement.getRunnerUpPrizeAmount().compareTo(BigDecimal.ZERO) > 0;
+            BigDecimal win = isWinner
+                    ? prizeAmount
+                    : (isPaidRunnerUp
+                            ? settlement.getRunnerUpPrizeAmount().setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            boolean hasPositiveWin = isWinner || isPaidRunnerUp;
+            BigDecimal profitLoss = hasPositiveWin
                     ? win.subtract(bet).setScale(2, RoundingMode.HALF_UP)
                     : bet.negate().setScale(2, RoundingMode.HALF_UP);
 
@@ -1361,7 +1481,7 @@ public class GameServiceImpl implements GameService {
                     .playersCount(playersCount)
                     .mode(mode)
                     .completedAt(match.getCompletedAt() != null ? match.getCompletedAt() : match.getCreatedAt())
-                    .result(isWinner ? "won" : "lost")
+                    .result(hasPositiveWin ? "won" : "lost")
                     .bet(bet)
                     .win(win)
                     .profitLoss(profitLoss)
@@ -1413,8 +1533,7 @@ public class GameServiceImpl implements GameService {
                 if (pid != null && (sessions == null || !sessions.containsKey(pid))) {
                     Player p = playerRepository.findById(pid).orElse(null);
                     if (p != null && !p.isBot() && !p.isGuest()) {
-                        walletService.releaseReservation(pid, matchId);
-                        walletService.creditWinnings(pid, matchId, entryFee);
+                        walletService.refundEntryFee(pid, matchId, entryFee);
                     }
                 }
             }

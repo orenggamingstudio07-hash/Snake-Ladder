@@ -1,7 +1,8 @@
 import React from 'react';
 import type { MatchPlayerDto } from '../../types';
 import DiceRoller, { type DiceFace } from './DiceRoller';
-import { getWoodPalette, TurnedWoodPawnIcon } from './TurnedWoodPawn';
+import { TurnedWoodPawnIcon } from './TurnedWoodPawn';
+import { getWoodPalette } from './woodPawnPalettes';
 
 interface ReferencePlayerDashboardProps {
   players: MatchPlayerDto[];

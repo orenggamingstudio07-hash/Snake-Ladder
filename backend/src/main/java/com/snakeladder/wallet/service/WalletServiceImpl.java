@@ -118,6 +118,29 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional
+    public void refundEntryFee(UUID playerId, UUID matchId, BigDecimal amount) {
+        releaseReservation(playerId, matchId);
+        Wallet wallet = getWalletByPlayerId(playerId);
+        if (wallet == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) return;
+
+        wallet.setAvailableBalance(wallet.getAvailableBalance().add(amount));
+        wallet = walletRepository.save(wallet);
+
+        WalletTransaction tx = WalletTransaction.builder()
+                .wallet(wallet)
+                .walletId(wallet.getId())
+                .matchId(matchId)
+                .transactionType(TransactionType.REFUND)
+                .amount(amount)
+                .referenceId("MATCH_REFUND_" + matchId.toString().substring(0, 8))
+                .build();
+        transactionRepository.save(tx);
+
+        log.info("Refunded entry fee ₹{} for player {} in match {}", amount, playerId, matchId);
+    }
+
+    @Override
+    @Transactional
     public void releaseReservation(UUID playerId, UUID matchId) {
         Wallet wallet = getWalletByPlayerId(playerId);
         if (wallet == null) return;

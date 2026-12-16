@@ -2,6 +2,8 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Trophy, Users, ShieldAlert, Award } from 'lucide-react';
 import { WoodenParchmentCard, WoodenTitlePlaque } from './common';
+import { useRoomStore } from '../store/useRoomStore';
+import { formatRupees } from '../utils/platformBridge';
 
 interface GameRulesModalProps {
   isOpen: boolean;
@@ -12,7 +14,12 @@ interface GameRulesModalProps {
  * Hand-Crafted Wooden Game Rules Modal
  */
 export const GameRulesModal: React.FC<GameRulesModalProps> = ({ isOpen, onClose }) => {
+  const rooms = useRoomStore((s) => s.rooms);
   if (!isOpen) return null;
+
+  const commissionRate = rooms.find((r) => typeof r.commissionRate === 'number')?.commissionRate ?? 0.05;
+  const feePercent = Math.round(commissionRate * 100 * 100) / 100;
+  const examplePrize = formatRupees(Math.max(0, 150 * (1 - commissionRate)));
 
   return (
     <AnimatePresence>
@@ -76,7 +83,7 @@ export const GameRulesModal: React.FC<GameRulesModalProps> = ({ isOpen, onClose 
                 <div>
                   <h3 className="font-display font-bold text-[#3D1E0B] text-sm">Entry Fee &amp; Winning Prize</h3>
                   <p className="text-xs font-medium text-[#5C2809] leading-relaxed mt-0.5">
-                    Total Pool = Entry Fee × Players. Winner gets the Total Pool minus a 5% platform fee (for example, ₹50 × 3 = ₹150 pool → ₹142.50 prize).
+                    Total Pool = Entry Fee × Players. Winner gets the Total Pool minus a {feePercent}% platform fee (for example, ₹50 × 3 = ₹150 pool → {examplePrize} prize).
                   </p>
                 </div>
               </div>

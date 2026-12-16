@@ -23,6 +23,7 @@ public class RoomDTO {
     private BigDecimal commissionRate;
     private BigDecimal commissionAmount;
     private BigDecimal winUpTo;
+    private Integer secondPrizePercent;
     private boolean enabled;
     private Instant createdAt;
 }
