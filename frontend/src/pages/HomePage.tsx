@@ -3,7 +3,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Play, RotateCcw } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useRoomStore } from '../store/useRoomStore';
-import { clearActiveMatchId, getPersistedActiveMatchId, useGameStore } from '../store/useGameStore';
+import {
+  clearActiveMatchId,
+  clearMatchLeaveRoll,
+  getMatchLeaveRoll,
+  getPersistedActiveMatchId,
+  getRemainingRejoinRolls,
+  isMatchRejoinExpired,
+  useGameStore,
+} from '../store/useGameStore';
 import { getMatchApi } from '../services/api';
 import {
   GameScreenLayout,
@@ -26,11 +34,17 @@ export const HomePage: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const currentMatch = useGameStore((s) => s.currentMatch);
   const [resumableMatchId, setResumableMatchId] = useState<string | null>(() => {
-    if (currentMatch?.status === 'IN_PROGRESS' && !currentMatch.id.startsWith('demo') && currentMatch.id !== 'preview') {
+    if (
+      currentMatch?.status === 'IN_PROGRESS' &&
+      !currentMatch.id.startsWith('demo') &&
+      currentMatch.id !== 'preview' &&
+      !isMatchRejoinExpired(currentMatch.id, currentMatch.diceRollCount ?? 0)
+    ) {
       return currentMatch.id;
     }
     return getPersistedActiveMatchId();
   });
+  const [remainingRolls, setRemainingRolls] = useState<number | null>(null);
 
   useEffect(() => {
     initAuth();
@@ -39,27 +53,38 @@ export const HomePage: React.FC = () => {
 
   useEffect(() => {
     const candidateId =
-      currentMatch?.status === 'IN_PROGRESS' && !currentMatch.id.startsWith('demo') && currentMatch.id !== 'preview'
+      currentMatch?.status === 'IN_PROGRESS' &&
+      !currentMatch.id.startsWith('demo') &&
+      currentMatch.id !== 'preview'
         ? currentMatch.id
         : getPersistedActiveMatchId();
 
-    if (!candidateId) return;
+    if (!candidateId) {
+      return;
+    }
 
     let cancelled = false;
     void getMatchApi(candidateId)
       .then((match) => {
         if (cancelled) return;
-        if (match?.status === 'IN_PROGRESS') {
+        const rollCount = match?.diceRollCount ?? 0;
+        if (match?.status === 'IN_PROGRESS' && !isMatchRejoinExpired(match.id, rollCount)) {
           setResumableMatchId(match.id);
+          const hasLeft = getMatchLeaveRoll(match.id) !== null;
+          setRemainingRolls(hasLeft ? getRemainingRejoinRolls(match.id, rollCount) : null);
         } else {
           clearActiveMatchId(candidateId);
+          clearMatchLeaveRoll(candidateId);
           setResumableMatchId(null);
+          setRemainingRolls(null);
         }
       })
       .catch(() => {
         if (cancelled) return;
         clearActiveMatchId(candidateId);
+        clearMatchLeaveRoll(candidateId);
         setResumableMatchId(null);
+        setRemainingRolls(null);
       });
 
     return () => {
@@ -129,10 +154,15 @@ export const HomePage: React.FC = () => {
               variant="gold"
               size="sm"
               withHangingRopes={false}
-              icon={<RotateCcw className="w-4 h-4 text-[#451A03]" />}
+              badge={
+                remainingRolls !== null
+                  ? `${remainingRolls} ${remainingRolls === 1 ? 'roll' : 'rolls'} left`
+                  : undefined
+              }
+              icon={<RotateCcw className="w-4 h-4 text-[#FFF4D4]" />}
               onClick={() => navigate(`/board/${resumableMatchId}`)}
             >
-              Resume Active Match
+              <span className="whitespace-nowrap">Resume Match</span>
             </GameButton>
           )}
 

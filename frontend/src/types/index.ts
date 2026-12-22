@@ -116,6 +116,8 @@ export interface GameMatchDto {
   completedAt: string | null;
   settlement: SettlementDto | null;
   lastRollResult?: DiceRollResultDto | null;
+  diceRollCount?: number;
+  autoRollsUsed?: Record<string, number>;
   operatorBalance?: number | null;
 }
 

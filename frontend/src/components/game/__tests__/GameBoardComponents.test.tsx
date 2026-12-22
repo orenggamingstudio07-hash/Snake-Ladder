@@ -89,7 +89,7 @@ describe('Snake & Ladder Board & UI Components', () => {
 
       expect(screen.getByText(/Classic/i)).toBeDefined();
       expect(screen.getAllByText(/Roshan00007/i).length).toBeGreaterThan(0);
-      expect(screen.getAllByText(/Amit/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Vikram/i).length).toBeGreaterThan(0);
     });
   });
 });

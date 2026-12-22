@@ -77,6 +77,7 @@ public class GameServiceImpl implements GameService {
 
     private static final long DEFAULT_WAIT_MS = 4_000L;
     private static final long STALE_TICKET_MS = 12_000L;
+    private static final int MAX_AUTO_ROLLS_PER_PLAYER = 3;
 
     private final ConcurrentHashMap<UUID, Object> matchLocks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ActiveMatchState> activeMatches = new ConcurrentHashMap<>();
@@ -181,7 +182,14 @@ public class GameServiceImpl implements GameService {
             BigDecimal prizeAmount
     ) {}
 
-    private static final List<String> BOT_NAMES = List.of("Amit", "Pooja", "Vikram", "Neha", "Kavya", "Rahul");
+    private static final List<String> BOT_NAMES = List.of(
+            "Amit", "Vikram", "Rahul", "Rohan", "Arjun",
+            "Karan", "Siddharth", "Aditya", "Nikhil", "Pranav",
+            "Varun", "Kabir", "Rishabh", "Dev", "Sagar",
+            "Harsh", "Manish", "Omkar", "Sahil", "Yash",
+            "Akash", "Ankit", "Deepak", "Gaurav", "Kunal",
+            "Mayank", "Nitin", "Pankaj", "Rajesh", "Sumit"
+    );
 
     private static String formatTableId(UUID matchId) {
         String rawId = matchId.toString().replace("-", "").toUpperCase(Locale.ROOT);
@@ -733,16 +741,20 @@ public class GameServiceImpl implements GameService {
 
         int botsNeeded = Math.max(0, maxPlayers - humans.size());
         if (botsNeeded > 0) {
+            List<String> shuffledBots = new ArrayList<>(BOT_NAMES);
+            Collections.shuffle(shuffledBots, SECURE_RANDOM);
             List<Player> botPlayersToSave = new ArrayList<>();
             List<TokenColor> botColors = new ArrayList<>();
             for (int i = 0; i < botsNeeded; i++) {
-                String botBaseName = BOT_NAMES.get(i % BOT_NAMES.size());
+                String botBaseName = shuffledBots.get(i % shuffledBots.size());
                 String botUsername = "player_" + botBaseName.toLowerCase() + "_" + UUID.randomUUID().toString().substring(0, 4);
+                String maleAvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=" + botBaseName
+                        + "&top=shortFlat,shortRound,shortWaved,theCaesar,theCaesarAndSidePart,shortCurly&clothing=hoodie,shirtCrewNeck,collarAndSweater&facialHairProbability=60";
                 Player botPlayer = Player.builder()
                         .username(botUsername)
                         .email(botUsername + "@player.snakeladder.com")
                         .displayName(botBaseName)
-                        .avatarUrl("https://api.dicebear.com/7.x/avataaars/svg?seed=" + botBaseName)
+                        .avatarUrl(maleAvatarUrl)
                         .isBot(true)
                         .build();
                 botPlayersToSave.add(botPlayer);
@@ -838,6 +850,11 @@ public class GameServiceImpl implements GameService {
 
     @Override
     public DiceRollResultDto rollDice(UUID matchId, UUID requestingPlayerId) {
+        return rollDice(matchId, requestingPlayerId, false);
+    }
+
+    @Override
+    public DiceRollResultDto rollDice(UUID matchId, UUID requestingPlayerId, boolean isAutoRoll) {
         synchronized (getMatchLock(matchId)) {
             ActiveMatchState state = getOrLoadActiveMatch(matchId);
             GameMatch match = state.match;
@@ -855,7 +872,14 @@ public class GameServiceImpl implements GameService {
                 throw new IllegalStateException("It is not your turn!");
             }
 
-            state.consecutiveTimeouts.put(requestingPlayerId, 0);
+            if (isAutoRoll) {
+                int used = state.consecutiveTimeouts.merge(requestingPlayerId, 1, Integer::sum);
+                if (used > MAX_AUTO_ROLLS_PER_PLAYER) {
+                    log.info("Player {} exceeded {} auto-roll chances in match {}, forfeiting",
+                            requestingPlayerId, MAX_AUTO_ROLLS_PER_PLAYER, matchId);
+                    return forfeitTimedOutPlayer(state, requestingPlayerId);
+                }
+            }
             return executeTurn(state, requestingPlayerId);
         }
     }
@@ -876,7 +900,7 @@ public class GameServiceImpl implements GameService {
                 continue;
             }
             int missedCount = state.consecutiveTimeouts.getOrDefault(currentTurn.getId(), 0);
-            long timeoutMs = missedCount >= 3 ? 4_000L : 17_000L;
+            long timeoutMs = missedCount >= MAX_AUTO_ROLLS_PER_PLAYER ? 4_000L : 17_000L;
             if (Duration.between(state.turnStartedAt, now).toMillis() < timeoutMs) {
                 continue;
             }
@@ -893,11 +917,92 @@ public class GameServiceImpl implements GameService {
                     continue;
                 }
                 int updatedMissed = state.consecutiveTimeouts.merge(lockedTurn.getId(), 1, Integer::sum);
-                log.info("Auto-rolling timed-out turn for player {} in match {} (missedTurns={})",
-                        lockedTurn.getId(), match.getId(), updatedMissed);
-                executeTurn(state, lockedTurn.getId());
+                if (updatedMissed > MAX_AUTO_ROLLS_PER_PLAYER) {
+                    log.info("Player {} exceeded {} auto-roll chances on server timeout in match {}, forfeiting",
+                            lockedTurn.getId(), MAX_AUTO_ROLLS_PER_PLAYER, match.getId());
+                    forfeitTimedOutPlayer(state, lockedTurn.getId());
+                } else {
+                    log.info("Auto-rolling timed-out turn for player {} in match {} (autoChance={}/{})",
+                            lockedTurn.getId(), match.getId(), updatedMissed, MAX_AUTO_ROLLS_PER_PLAYER);
+                    executeTurn(state, lockedTurn.getId());
+                }
             }
         }
+    }
+
+    private DiceRollResultDto forfeitTimedOutPlayer(ActiveMatchState state, UUID timedOutPlayerId) {
+        GameMatch match = state.match;
+        List<MatchPlayer> players = state.players;
+        MatchPlayer timedOutMp = players.stream()
+                .filter(p -> p.getPlayerId().equals(timedOutPlayerId))
+                .findFirst()
+                .orElse(players.get(0));
+
+        MatchPlayer winnerMp = players.stream()
+                .filter(p -> !p.getPlayerId().equals(timedOutPlayerId))
+                .max(Comparator.comparingInt(MatchPlayer::getPosition)
+                        .thenComparing(Comparator.comparingInt(MatchPlayer::getTurnOrder).reversed()))
+                .orElse(timedOutMp);
+
+        match.setStatus(MatchStatus.COMPLETED);
+        match.setWinner(winnerMp.getPlayer());
+        match.setWinnerId(winnerMp.getPlayerId());
+        match.setCompletedAt(Instant.now());
+
+        matchRepository.save(match);
+        SettlementDto settlementDto = performSettlement(match, winnerMp.getPlayer());
+        state.cachedSettlement = settlementDto;
+        activeMatches.remove(match.getId());
+        matchLocks.remove(match.getId());
+
+        String timedOutName = timedOutMp.getPlayer() != null ? timedOutMp.getPlayer().getDisplayName() : "Player";
+        String winnerName = winnerMp.getPlayer() != null ? winnerMp.getPlayer().getDisplayName() : "Winner";
+        String message = String.format("%s used all %d auto chances and forfeited. %s wins!",
+                timedOutName, MAX_AUTO_ROLLS_PER_PLAYER, winnerName);
+
+        long sequenceNum = ++state.eventSeq;
+        GameEvent event = GameEvent.builder()
+                .match(match)
+                .matchId(match.getId())
+                .sequenceNumber(sequenceNum)
+                .player(winnerMp.getPlayer())
+                .playerId(winnerMp.getPlayerId())
+                .eventType(GameEventType.PLAYER_TIMEOUT)
+                .eventPayload("{\"forfeitPlayerId\":\"" + timedOutPlayerId + "\",\"winnerId\":\"" + winnerMp.getPlayerId() + "\"}")
+                .build();
+        gameEventRepository.save(event);
+
+        List<MatchPlayerDto> updatedPlayerDtos = players.stream()
+                .sorted(Comparator.comparingInt(MatchPlayer::getTurnOrder))
+                .map(this::mapToMatchPlayerDto)
+                .collect(Collectors.toList());
+
+        DiceRollResultDto result = DiceRollResultDto.builder()
+                .matchId(match.getId())
+                .playerId(timedOutMp.getPlayerId())
+                .playerName(timedOutName)
+                .tokenColor(timedOutMp.getTokenColor())
+                .roll(1)
+                .fromPosition(timedOutMp.getPosition())
+                .toPosition(timedOutMp.getPosition())
+                .eventType("WIN")
+                .message(message)
+                .nextTurnPlayerId(null)
+                .nextTurnPlayerName(null)
+                .isGameOver(true)
+                .winnerId(winnerMp.getPlayerId())
+                .winnerName(winnerName)
+                .settlement(settlementDto)
+                .updatedPlayers(updatedPlayerDtos)
+                .build();
+
+        state.lastRollResult = result;
+        try {
+            messagingTemplate.convertAndSend("/topic/match/" + match.getId(), result);
+        } catch (Exception e) {
+            log.warn("Failed to broadcast WebSocket forfeit event: {}", e.getMessage());
+        }
+        return result;
     }
 
     @Override
@@ -1299,6 +1404,8 @@ public class GameServiceImpl implements GameService {
                 .completedAt(match.getCompletedAt())
                 .settlement(settlementDto)
                 .lastRollResult(activeState != null ? activeState.lastRollResult : null)
+                .diceRollCount(activeState != null ? Math.max(0L, activeState.eventSeq - 1L) : 0L)
+                .autoRollsUsed(activeState != null ? new HashMap<>(activeState.consecutiveTimeouts) : Collections.emptyMap())
                 .build();
     }
 

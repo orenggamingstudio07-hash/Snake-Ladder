@@ -78,6 +78,7 @@ public class GameController {
     public ResponseEntity<DiceRollResultDto> rollDice(
             @PathVariable UUID id,
             @RequestParam(required = false) UUID playerId,
+            @RequestParam(defaultValue = "false") boolean auto,
             @AuthenticationPrincipal UserPrincipal principal) {
         UUID resolvedPlayerId;
         if (principal != null) {
@@ -92,7 +93,7 @@ public class GameController {
                     .findFirst()
                     .orElse(match.getCurrentTurnPlayerId());
         }
-        DiceRollResultDto result = gameService.rollDice(id, resolvedPlayerId);
+        DiceRollResultDto result = gameService.rollDice(id, resolvedPlayerId, auto);
         return ResponseEntity.ok(result);
     }
 

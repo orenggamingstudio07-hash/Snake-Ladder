@@ -37,7 +37,7 @@ export const TokenSelectionModal: React.FC<TokenSelectionModalProps> = ({
   if (!isOpen) return null;
 
   const totalPlayers = room?.maxPlayers || 3;
-  const botNames = ['Amit', 'Pooja', 'Vikram', 'Neha'];
+  const botNames = ['Vikram', 'Rohan', 'Arjun', 'Karan'];
   const allColors: TokenColor[] = ['RED', 'YELLOW', 'BLUE', 'GREEN'];
   const remainingColors = allColors.filter((c) => c !== selectedColor);
 

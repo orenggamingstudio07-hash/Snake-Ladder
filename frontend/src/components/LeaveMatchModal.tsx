@@ -5,6 +5,7 @@ import { WoodenParchmentCard, WoodenTitlePlaque, GameButton } from './common';
 
 interface LeaveMatchModalProps {
   isOpen: boolean;
+  maxRolls?: number;
   onConfirmLeave: () => void;
   onCancel: () => void;
 }
@@ -14,6 +15,7 @@ interface LeaveMatchModalProps {
  */
 export const LeaveMatchModal: React.FC<LeaveMatchModalProps> = ({
   isOpen,
+  maxRolls = 3,
   onConfirmLeave,
   onCancel,
 }) => {
@@ -71,7 +73,7 @@ export const LeaveMatchModal: React.FC<LeaveMatchModalProps> = ({
                     Are you sure you want to leave?
                   </p>
                   <p className="text-xs font-medium text-[#7C3F14] leading-relaxed">
-                    Your match progress will be saved so you can return anytime.
+                    Your match progress will be saved. You can only rejoin within the next {maxRolls} dice rolls.
                   </p>
                 </div>
 

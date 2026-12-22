@@ -192,11 +192,18 @@ export const getMatchHistoryApi = async (params?: {
   return response.data;
 };
 
-export const rollDiceApi = async (matchId: string, playerId?: string | null): Promise<any> => {
+export const rollDiceApi = async (
+  matchId: string,
+  playerId?: string | null,
+  auto = false
+): Promise<any> => {
+  const params: Record<string, string | boolean> = {};
+  if (playerId) params.playerId = playerId;
+  if (auto) params.auto = true;
   const response = await apiClient.post(
     `/matches/${matchId}/roll`,
     null,
-    playerId ? { params: { playerId } } : undefined
+    Object.keys(params).length > 0 ? { params } : undefined
   );
   return response.data;
 };

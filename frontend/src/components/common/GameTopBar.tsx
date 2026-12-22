@@ -143,10 +143,10 @@ export const GameTopBar: React.FC<GameTopBarProps> = ({
   const displayName = user?.displayName || user?.username || operatorSession?.username || 'Guest';
   const showOperatorBalance = operatorBalance !== null && Number.isFinite(operatorBalance);
   
-  // Use avatar2 (girl in pink dress / brown hair) or user's customized avatar
+  // Use male avatar1 or user's customized avatar
   const resolvedAvatar = user?.avatarUrl && user.avatarUrl.startsWith('http')
     ? user.avatarUrl
-    : GAME_ASSETS.avatars.avatar2;
+    : GAME_ASSETS.avatars.avatar1;
 
   return (
     <header className={`w-full flex items-center justify-between gap-1.5 sm:gap-2 px-0.5 select-none shrink-0 ${className}`}>
@@ -159,7 +159,7 @@ export const GameTopBar: React.FC<GameTopBarProps> = ({
             alt={displayName}
             className="w-full h-full object-cover rounded-lg"
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = GAME_ASSETS.avatars.avatar2;
+              (e.currentTarget as HTMLImageElement).src = GAME_ASSETS.avatars.avatar1;
             }}
           />
         </div>

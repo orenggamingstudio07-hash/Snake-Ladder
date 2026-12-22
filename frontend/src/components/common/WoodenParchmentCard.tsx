@@ -32,7 +32,7 @@ export const WoodenParchmentCard: React.FC<WoodenParchmentCardProps> = ({
   const resolvedAvatar =
     avatarUrl && avatarUrl.startsWith('http')
       ? avatarUrl
-      : GAME_ASSETS.avatars.avatar2;
+      : GAME_ASSETS.avatars.avatar1;
 
   const hasAvatarHeader = Boolean(username || avatarUrl);
 
@@ -75,7 +75,7 @@ export const WoodenParchmentCard: React.FC<WoodenParchmentCardProps> = ({
                   alt={username || 'Player Avatar'}
                   className="w-full h-full object-cover rounded-full"
                   onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = GAME_ASSETS.avatars.avatar2;
+                    (e.currentTarget as HTMLImageElement).src = GAME_ASSETS.avatars.avatar1;
                   }}
                 />
               </div>

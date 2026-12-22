@@ -63,7 +63,7 @@ const createFallbackMatch = (
 ): GameMatchDto => {
   const allColors: TokenColor[] = ['RED', 'YELLOW', 'BLUE', 'GREEN'];
   const remainingColors = allColors.filter((c) => c !== preferredColor);
-  const botNames = ['Amit Sharma', 'Pooja Patil', 'Vikram Singh'];
+  const botNames = ['Vikram', 'Arjun', 'Rohan', 'Karan', 'Rahul', 'Aditya'];
 
   const count =
     requestedMaxPlayers ||
@@ -148,6 +148,7 @@ interface GameState {
   isSearchingPlayers: boolean;
   isRolling: boolean;
   isBotThinking: boolean;
+  autoRollsUsed: number;
   lastRollResult: DiceRollResultDto | null;
   lastRollSignature: string | null;
   pollSyncVersion: number;
@@ -169,7 +170,7 @@ interface GameState {
   ) => Promise<GameMatchDto | null>;
   fetchMatch: (matchId: string) => Promise<void>;
   syncMatch: (matchId: string) => Promise<void>;
-  rollDice: () => Promise<DiceRollResultDto | null>;
+  rollDice: (isAutoRoll?: boolean) => Promise<DiceRollResultDto | null>;
   triggerBotTurn: () => Promise<DiceRollResultDto | null>;
   updateFromWebSocket: (result: DiceRollResultDto) => void;
   resetGame: () => void;
@@ -186,6 +187,61 @@ const isRollGameOver = (result: DiceRollResultDto): boolean =>
   );
 
 const ACTIVE_MATCH_STORAGE_KEY = 'snl_active_match_id';
+const MATCH_LEAVE_ROLL_PREFIX = 'snl_match_leave_roll_';
+export const MAX_LEAVE_DICE_ROLLS = 3;
+
+export const getMatchLeaveRoll = (matchId?: string | null): number | null => {
+  if (!matchId) return null;
+  try {
+    const raw = window.localStorage.getItem(`${MATCH_LEAVE_ROLL_PREFIX}${matchId}`);
+    if (raw === null) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const recordMatchLeaveRoll = (matchId?: string | null, diceRollCount = 0) => {
+  if (!matchId || matchId.startsWith('demo') || matchId === 'preview' || matchId.startsWith('bot-match-')) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(
+      `${MATCH_LEAVE_ROLL_PREFIX}${matchId}`,
+      String(Math.max(0, Math.floor(diceRollCount)))
+    );
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+export const clearMatchLeaveRoll = (matchId?: string | null) => {
+  if (!matchId) return;
+  try {
+    window.localStorage.removeItem(`${MATCH_LEAVE_ROLL_PREFIX}${matchId}`);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+export const isMatchRejoinExpired = (
+  matchId?: string | null,
+  currentDiceRollCount = 0
+): boolean => {
+  const leaveRoll = getMatchLeaveRoll(matchId);
+  if (leaveRoll === null) return false;
+  return currentDiceRollCount - leaveRoll >= MAX_LEAVE_DICE_ROLLS;
+};
+
+export const getRemainingRejoinRolls = (
+  matchId?: string | null,
+  currentDiceRollCount = 0
+): number => {
+  const leaveRoll = getMatchLeaveRoll(matchId);
+  if (leaveRoll === null) return MAX_LEAVE_DICE_ROLLS;
+  return Math.max(0, MAX_LEAVE_DICE_ROLLS - (currentDiceRollCount - leaveRoll));
+};
 
 export const getPersistedActiveMatchId = (): string | null => {
   try {
@@ -335,6 +391,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   isSearchingPlayers: false,
   isRolling: false,
   isBotThinking: false,
+  autoRollsUsed: 0,
   lastRollResult: null,
   lastRollSignature: null,
   pollSyncVersion: 0,
@@ -387,6 +444,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         },
         isLoading: false,
         isSearchingPlayers: false,
+        autoRollsUsed: 0,
         lastRollResult: null,
         lastRollSignature: null,
         error: null,
@@ -624,6 +682,7 @@ export const useGameStore = create<GameState>((set, get) => ({
           botsCount: match.players.filter((p) => isBotPlayer(p)).length,
         },
         isLoading: false,
+        autoRollsUsed: 0,
         lastRollResult: null,
       });
       return match;
@@ -678,6 +737,7 @@ export const useGameStore = create<GameState>((set, get) => ({
           botsCount: match.players.filter((p) => isBotPlayer(p)).length,
         },
         isLoading: false,
+        autoRollsUsed: 0,
       });
     } catch (err: any) {
       if (existing) {
@@ -737,7 +797,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
   },
 
-  rollDice: async () => {
+  rollDice: async (isAutoRoll = false) => {
     const match = get().currentMatch;
     if (!match || match.status !== 'IN_PROGRESS' || get().isRolling || get().isBotThinking) {
       return null;
@@ -771,7 +831,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     try {
-      const result: DiceRollResultDto = await rollDiceApi(match.id, actingPlayerId);
+      const result: DiceRollResultDto = await rollDiceApi(match.id, actingPlayerId, isAutoRoll);
       const signature = getRollSignature(result);
 
       const gameOver = isRollGameOver(result);
@@ -786,6 +846,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         winnerId: result.winnerId,
         winnerName: result.winnerName,
         settlement: result.settlement || match.settlement,
+        diceRollCount: (match.diceRollCount ?? 0) + 1,
         players: result.updatedPlayers,
       };
 
@@ -793,6 +854,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         currentMatch: updatedMatch,
         lastRollResult: result,
         lastRollSignature: signature,
+        autoRollsUsed: isAutoRoll ? get().autoRollsUsed + 1 : get().autoRollsUsed,
         isRolling: false,
       });
 
@@ -853,6 +915,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         winnerId: result.winnerId,
         winnerName: result.winnerName,
         settlement: result.settlement || match.settlement,
+        diceRollCount: (match.diceRollCount ?? 0) + 1,
         players: result.updatedPlayers,
       };
 
@@ -920,6 +983,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       isSearchingPlayers: false,
       isRolling: false,
       isBotThinking: false,
+      autoRollsUsed: 0,
       lastRollResult: null,
       lastRollSignature: null,
       error: null,

@@ -37,6 +37,8 @@ public class GameMatchDto {
     private Instant completedAt;
     private SettlementDto settlement;
     private DiceRollResultDto lastRollResult;
+    private Long diceRollCount;
+    private Map<UUID, Integer> autoRollsUsed;
     private BigDecimal operatorBalance;
 }
 

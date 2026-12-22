@@ -128,7 +128,7 @@ export const GAME_ASSETS = {
     avatar2,
     avatar3,
     avatar4,
-    list: [avatar1, avatar2, avatar3, avatar4],
+    list: [avatar1, avatar3],
   },
 };
 

@@ -1,8 +1,18 @@
 import React from 'react';
 import type { MatchPlayerDto } from '../../types';
 import DiceRoller, { type DiceFace } from './DiceRoller';
-import { TurnedWoodPawnIcon } from './TurnedWoodPawn';
 import { getWoodPalette } from './woodPawnPalettes';
+import { GAME_ASSETS } from '../../assets';
+
+const MALE_AVATARS = [GAME_ASSETS.avatars.avatar1, GAME_ASSETS.avatars.avatar3];
+
+const getMaleFallbackAvatar = (seed: string, index: number): string => {
+  let hash = index;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return MALE_AVATARS[Math.abs(hash) % MALE_AVATARS.length];
+};
 
 interface ReferencePlayerDashboardProps {
   players: MatchPlayerDto[];
@@ -19,6 +29,7 @@ interface ReferencePlayerDashboardProps {
   lastMoveMessage?: string | null;
   lastMoveEventType?: 'NORMAL' | 'SNAKE' | 'LADDER' | 'WIN' | null;
   lastRollByPlayer?: Record<string, number>;
+  autoRollsRemaining?: number;
   winnerName?: string | null;
   className?: string;
 }
@@ -188,6 +199,7 @@ export const ReferencePlayerDashboard: React.FC<ReferencePlayerDashboardProps> =
   lastMoveMessage,
   lastMoveEventType,
   lastRollByPlayer = {},
+  autoRollsRemaining = 3,
   winnerName,
   className = '',
 }) => {
@@ -382,17 +394,31 @@ export const ReferencePlayerDashboard: React.FC<ReferencePlayerDashboardProps> =
                   )}
 
                   <div
-                    className="w-[30px] h-[30px] rounded-full flex items-center justify-center shadow-[inset_0_2px_4px_rgba(0,0,0,0.85),0_1px_2px_rgba(0,0,0,0.5)]"
+                    className="relative w-[32px] h-[32px] rounded-full flex items-center justify-center shadow-[inset_0_2px_4px_rgba(0,0,0,0.85),0_1px_2px_rgba(0,0,0,0.5)]"
                     style={{
                       background: 'radial-gradient(circle at 38% 28%, #472009 0%, #1E0B02 68%, #0E0401 100%)',
-                      border: `1px solid ${isPlayerTurn ? 'rgba(255,235,180,0.22)' : pawnCfg.ring + '55'}`,
+                      border: `2px solid ${pawnCfg.ring}`,
                     }}
                   >
-                    <TurnedWoodPawnIcon
-                      uid={`seat-${p.playerId || p.id || idx}-${p.tokenColor}`}
-                      color={p.tokenColor}
-                      width={20}
-                      height={24}
+                    <img
+                      src={
+                        p.avatarUrl && (p.avatarUrl.startsWith('http') || p.avatarUrl.startsWith('/') || p.avatarUrl.startsWith('data:'))
+                          ? p.avatarUrl
+                          : getMaleFallbackAvatar(p.playerId || p.username || pName, idx)
+                      }
+                      alt={pName}
+                      className="w-full h-full object-cover rounded-full bg-[#1F0E05]"
+                      onError={(e) => {
+                        const fallback = getMaleFallbackAvatar(p.playerId || p.username || pName, idx);
+                        if (e.currentTarget.src !== fallback) {
+                          e.currentTarget.src = fallback;
+                        }
+                      }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border border-[#1A0902] shadow-xs"
+                      style={{ backgroundColor: pawnCfg.mid }}
                     />
                   </div>
                 </div>
@@ -406,6 +432,25 @@ export const ReferencePlayerDashboard: React.FC<ReferencePlayerDashboardProps> =
                     {isLocalUser && (
                       <span className="px-1.5 py-[2px] rounded bg-[#072B1C]/90 border border-[#34D399]/55 text-[8.5px] font-bold uppercase tracking-wider text-[#6EE7B7] leading-none shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
                         You
+                      </span>
+                    )}
+                    {isLocalUser && (
+                      <span
+                        title={`Auto-roll chances left: ${Math.max(0, autoRollsRemaining)}/3`}
+                        className="inline-flex items-center gap-0.5 ml-auto shrink-0"
+                      >
+                        {[0, 1, 2].map((dotIdx) => (
+                          <span
+                            key={dotIdx}
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              dotIdx < autoRollsRemaining
+                                ? autoRollsRemaining === 1
+                                  ? 'bg-[#EF4444]'
+                                  : 'bg-[#FBBF24]'
+                                : 'bg-white/15'
+                            }`}
+                          />
+                        ))}
                       </span>
                     )}
                   </div>

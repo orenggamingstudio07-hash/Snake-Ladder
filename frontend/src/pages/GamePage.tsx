@@ -1,7 +1,14 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Volume2, VolumeX, Dices, Copy, Check } from 'lucide-react';
-import { useGameStore } from '../store/useGameStore';
+import {
+  clearActiveMatchId,
+  clearMatchLeaveRoll,
+  isMatchRejoinExpired,
+  MAX_LEAVE_DICE_ROLLS,
+  recordMatchLeaveRoll,
+  useGameStore,
+} from '../store/useGameStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useOperatorStore } from '../store/useOperatorStore';
 import { GameBoard } from '../components/game/GameBoard';
@@ -77,6 +84,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
     isLoading,
     isRolling,
     isBotThinking,
+    autoRollsUsed,
     lastRollResult,
     pollSyncVersion,
     error: storeError,
@@ -86,6 +94,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
     triggerBotTurn,
     updateFromWebSocket,
     findOnlineMatch,
+    resetGame,
   } = useGameStore();
 
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -120,7 +129,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
       const allColors: TokenColor[] = ['RED', 'YELLOW', 'BLUE', 'GREEN'];
       const remainingColors = allColors.filter((c) => c !== preferredColorParam);
       const is4Player = searchParams.get('players') === '4' || searchParams.get('mode') === '4p';
-      const botNames = ['Amit Sharma', 'Pooja Patil', 'Vikram Singh'];
+      const botNames = ['Vikram', 'Arjun', 'Rohan', 'Karan', 'Rahul', 'Siddharth'];
 
       const players: MatchPlayerDto[] = [
         {
@@ -239,6 +248,13 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
       'demo-user-1'
     );
   }, [effectiveMatch, user?.id, localPlayerId]);
+
+  const serverAutoUsed =
+    effectiveMatch && myPlayerId && effectiveMatch.autoRollsUsed
+      ? (effectiveMatch.autoRollsUsed[myPlayerId] ?? 0)
+      : 0;
+  const effectiveAutoRollsUsed = Math.max(autoRollsUsed, serverAutoUsed);
+  const autoRollsRemaining = Math.max(0, 3 - effectiveAutoRollsUsed);
 
   const effectiveMatchRef = useRef(effectiveMatch);
   useEffect(() => {
@@ -773,7 +789,7 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
     } else if (isBotPlayer(activePlayer)) {
       triggerBotTurn();
     } else if (activePlayer.playerId === myPlayerId || activePlayer.id === myPlayerId) {
-      rollDice();
+      rollDice(true);
     }
   }, [
     turnTimerSeconds,
@@ -921,6 +937,50 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
       position: displayPositions[p.playerId] !== undefined ? displayPositions[p.playerId] : p.position,
     }));
   }, [effectiveMatch, displayPositions]);
+
+  const isRejoinLocked = Boolean(
+    !isDemo &&
+      effectiveMatch &&
+      effectiveMatch.status === 'IN_PROGRESS' &&
+      isMatchRejoinExpired(effectiveMatch.id, effectiveMatch.diceRollCount ?? 0)
+  );
+
+  useEffect(() => {
+    if (!isDemo && effectiveMatch?.id && effectiveMatch.status === 'IN_PROGRESS') {
+      if (isRejoinLocked) {
+        clearActiveMatchId(effectiveMatch.id);
+        clearMatchLeaveRoll(effectiveMatch.id);
+      } else {
+        clearMatchLeaveRoll(effectiveMatch.id);
+      }
+    }
+  }, [isDemo, effectiveMatch?.id, effectiveMatch?.status, isRejoinLocked]);
+
+  if (isRejoinLocked) {
+    return (
+      <GameScreenLayout bgVariant="arena" showFireflies={false} className="items-center justify-center p-4">
+        <WoodenParchmentCard className="w-full max-w-sm">
+          <div className="space-y-4 py-4 text-center">
+            <p className="font-display font-bold text-base text-[#991B1B]">
+              Rejoin Expired
+            </p>
+            <p className="text-xs font-medium text-[#7C3F14] leading-relaxed">
+              {MAX_LEAVE_DICE_ROLLS} dice rolls have passed since you left this match, so you can no longer rejoin it.
+            </p>
+            <GameButton
+              variant="green"
+              onClick={() => {
+                resetGame();
+                navigate('/home');
+              }}
+            >
+              Back to Home
+            </GameButton>
+          </div>
+        </WoodenParchmentCard>
+      </GameScreenLayout>
+    );
+  }
 
   if (isLoading && !effectiveMatch) {
     return (
@@ -1102,15 +1162,22 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
             if (isDemo) {
               handleDemoRoll();
             } else {
-              rollDice();
+              rollDice(false);
             }
           }}
           displayedRoll={displayedRoll}
           diceRollNumber={rollCount}
           turnTimerSeconds={turnTimerSeconds}
-          lastMoveMessage={isDemo ? demoLastMoveMessage : lastRollResult?.message}
+          lastMoveMessage={
+            isDemo
+              ? demoLastMoveMessage
+              : autoRollsUsed > 0 && autoRollsUsed <= 3 && !isCompleted
+                ? `${lastRollResult?.message ? `${lastRollResult.message} • ` : ''}Auto chance ${autoRollsUsed}/3`
+                : lastRollResult?.message
+          }
           lastMoveEventType={isDemo ? demoLastEventType : lastRollResult?.eventType}
           lastRollByPlayer={lastRollByPlayer}
+          autoRollsRemaining={autoRollsRemaining}
           winnerName={
             isCompleted
               ? effectiveMatch.winnerName ||
@@ -1181,8 +1248,10 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
       {/* 6. Animated Wooden Leave Match Confirmation Modal */}
       <LeaveMatchModal
         isOpen={showLeaveModal}
+        maxRolls={MAX_LEAVE_DICE_ROLLS}
         onCancel={() => setShowLeaveModal(false)}
         onConfirmLeave={() => {
+          recordMatchLeaveRoll(effectiveMatch.id, effectiveMatch.diceRollCount ?? 0);
           setShowLeaveModal(false);
           navigate('/home');
         }}

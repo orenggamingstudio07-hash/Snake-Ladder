@@ -17,6 +17,7 @@ public interface GameService {
     void cancelMatchmaking(UUID ticketId);
     GameMatchDto getMatch(UUID matchId);
     DiceRollResultDto rollDice(UUID matchId, UUID requestingPlayerId);
+    DiceRollResultDto rollDice(UUID matchId, UUID requestingPlayerId, boolean isAutoRoll);
     DiceRollResultDto rollForBot(UUID matchId);
     List<MatchHistoryItemDto> getPlayerMatchHistory(
             UUID principalId,
