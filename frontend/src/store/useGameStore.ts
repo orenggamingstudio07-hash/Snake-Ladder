@@ -240,7 +240,8 @@ export const getRemainingRejoinRolls = (
 ): number => {
   const leaveRoll = getMatchLeaveRoll(matchId);
   if (leaveRoll === null) return MAX_LEAVE_DICE_ROLLS;
-  return Math.max(0, MAX_LEAVE_DICE_ROLLS - (currentDiceRollCount - leaveRoll));
+  const elapsed = Math.max(0, currentDiceRollCount - leaveRoll);
+  return Math.min(MAX_LEAVE_DICE_ROLLS, Math.max(0, MAX_LEAVE_DICE_ROLLS - elapsed));
 };
 
 export const getPersistedActiveMatchId = (): string | null => {

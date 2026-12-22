@@ -152,13 +152,9 @@ export const HomePage: React.FC = () => {
           {resumableMatchId && (
             <GameButton
               variant="gold"
-              size="sm"
+              size="md"
               withHangingRopes={false}
-              badge={
-                remainingRolls !== null
-                  ? `${remainingRolls} ${remainingRolls === 1 ? 'roll' : 'rolls'} left`
-                  : undefined
-              }
+              badge={remainingRolls !== null ? `${remainingRolls} left` : undefined}
               icon={<RotateCcw className="w-4 h-4 text-[#FFF4D4]" />}
               onClick={() => navigate(`/board/${resumableMatchId}`)}
             >

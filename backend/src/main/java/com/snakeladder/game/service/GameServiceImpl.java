@@ -1383,6 +1383,12 @@ public class GameServiceImpl implements GameService {
             winnerName = match.getWinner().getDisplayName();
         }
 
+        long resolvedDiceRollCount = activeState != null
+                ? Math.max(0L, activeState.eventSeq - 1L)
+                : (match.getStatus() == MatchStatus.IN_PROGRESS
+                        ? Math.max(0L, gameEventRepository.countByMatchId(match.getId()) - 1L)
+                        : 0L);
+
         return GameMatchDto.builder()
                 .id(match.getId())
                 .roomId(room != null ? room.getId() : null)
@@ -1404,7 +1410,7 @@ public class GameServiceImpl implements GameService {
                 .completedAt(match.getCompletedAt())
                 .settlement(settlementDto)
                 .lastRollResult(activeState != null ? activeState.lastRollResult : null)
-                .diceRollCount(activeState != null ? Math.max(0L, activeState.eventSeq - 1L) : 0L)
+                .diceRollCount(resolvedDiceRollCount)
                 .autoRollsUsed(activeState != null ? new HashMap<>(activeState.consecutiveTimeouts) : Collections.emptyMap())
                 .build();
     }
