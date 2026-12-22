@@ -1197,6 +1197,14 @@ export const GamePage: React.FC<GamePageProps> = ({ previewMode = false }) => {
           effectiveMatch.players.find((p) => p.playerId === effectiveMatch.winnerId)?.displayName ||
           'Winner'
         }
+        subtitle={
+          lastRollResult?.message?.toLowerCase().includes('forfeit') ||
+          (isCompleted && !effectiveMatch.players.some((p) => p.position >= 100))
+            ? headerFinancials.isWinner
+              ? 'Opponent Left • Auto Chances Over'
+              : '3 Auto Chances Missed • Forfeited'
+            : 'Reached Square 100'
+        }
         showCenterBanner={!showResultModal}
       />
 

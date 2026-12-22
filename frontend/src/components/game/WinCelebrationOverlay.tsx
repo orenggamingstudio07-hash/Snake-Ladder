@@ -6,6 +6,7 @@ interface WinCelebrationOverlayProps {
   visible: boolean;
   isHumanWinner: boolean;
   winnerName: string;
+  subtitle?: string;
   showCenterBanner?: boolean;
 }
 
@@ -27,6 +28,7 @@ export const WinCelebrationOverlay: React.FC<WinCelebrationOverlayProps> = ({
   visible,
   isHumanWinner,
   winnerName,
+  subtitle = 'Reached Square 100',
   showCenterBanner = true,
 }) => {
   const particles = useMemo(
@@ -140,7 +142,7 @@ export const WinCelebrationOverlay: React.FC<WinCelebrationOverlayProps> = ({
                   {isHumanWinner ? 'You Won!' : `${winnerName} Wins!`}
                 </div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A7F3D0] mt-0.5">
-                  Reached Square 100
+                  {subtitle}
                 </div>
               </div>
             </motion.div>

@@ -59,6 +59,10 @@ export const GameResultModal: React.FC<GameResultModalProps> = ({
   const displayWinning = isHumanWinner ? yourWinning : isPaidRunnerUp ? runnerUpPrize : 0;
   const hasWonMoney = isHumanWinner || isPaidRunnerUp;
   const roundId = formatRoundId(match.id);
+  const isForfeitWin = Boolean(
+    match.lastRollResult?.message?.toLowerCase().includes('forfeit') ||
+      (match.status === 'COMPLETED' && !match.players.some((p) => p.position >= 100))
+  );
 
   return (
     <AnimatePresence>
@@ -119,11 +123,17 @@ export const GameResultModal: React.FC<GameResultModalProps> = ({
                   {winnerPlayer?.displayName || match.winnerName || 'Winner'}
                 </div>
                 <div className="text-xs font-medium text-[#7C3F14]">
-                  {isHumanWinner
-                    ? 'Prize settled to your match balance.'
-                    : isPaidRunnerUp
-                      ? '2nd place split prize credited to your balance.'
-                      : 'Opponent reached square 100 first.'}
+                  {isForfeitWin
+                    ? isHumanWinner
+                      ? 'Opponent left (3 auto chances missed). You win!'
+                      : isPaidRunnerUp
+                        ? 'Match ended by forfeit. 2nd place split prize credited.'
+                        : 'You missed 3 auto chances and forfeited the match.'
+                    : isHumanWinner
+                      ? 'Prize settled to your match balance.'
+                      : isPaidRunnerUp
+                        ? '2nd place split prize credited to your balance.'
+                        : 'Opponent reached square 100 first.'}
                 </div>
                 <button
                   type="button"
