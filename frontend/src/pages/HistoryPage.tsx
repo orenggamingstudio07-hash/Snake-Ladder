@@ -140,7 +140,7 @@ export const HistoryPage: React.FC = () => {
           headerBar={
             /* Carved Wood Header Bar with 5 Columns */
             <div className="relative flex items-center justify-between px-2.5 sm:px-3 py-2 rounded-xl wood-capsule text-[#FDE68A] font-display font-bold text-[10px] sm:text-xs tracking-wider uppercase">
-              <span className="w-[30%] text-left">Round ID</span>
+              <span className="w-[30%] text-left">Table ID</span>
               <span className="w-[17%] text-center">Bet</span>
               <span className="w-[17%] text-center">Win</span>
               <span className="w-[18%] text-center">P/L</span>
@@ -179,7 +179,7 @@ export const HistoryPage: React.FC = () => {
                         type="button"
                         onClick={() => handleCopyRoundId(item.id)}
                         aria-label={`Copy ${item.id}`}
-                        title="Copy Round ID"
+                        title="Copy Table ID"
                         className="p-1 rounded-md hover:bg-[#C97B22]/15 text-[#7C3F14] hover:text-[#3D1E0B] active:scale-90 transition-all cursor-pointer shrink-0"
                       >
                         {copiedRoundId === item.id ? (

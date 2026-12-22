@@ -183,6 +183,11 @@ public class GameServiceImpl implements GameService {
 
     private static final List<String> BOT_NAMES = List.of("Amit", "Pooja", "Vikram", "Neha", "Kavya", "Rahul");
 
+    private static String formatTableId(UUID matchId) {
+        String rawId = matchId.toString().replace("-", "").toUpperCase(Locale.ROOT);
+        return "SL-" + rawId.substring(0, Math.min(6, rawId.length()));
+    }
+
     private Object getMatchLock(UUID matchId) {
         return matchLocks.computeIfAbsent(matchId, id -> new Object());
     }
@@ -585,7 +590,7 @@ public class GameServiceImpl implements GameService {
         Player starter = humans.get(0).player();
         UUID matchId = UUID.randomUUID();
         String matchShort = matchId.toString().replace("-", "").substring(0, 8);
-        String roundIdStr = matchId.toString();
+        String roundIdStr = formatTableId(matchId);
 
         // Authorize bet debits via Gamotech Server-to-Server 2052 BEFORE mutating round state
         List<HumanParticipant> debitedHumans = new ArrayList<>();
@@ -1136,7 +1141,7 @@ public class GameServiceImpl implements GameService {
                                 .win(firstPrize)
                                 .gameType("win")
                                 .ttype(1)
-                                .roundid(match.getId().toString())
+                                .roundid(formatTableId(match.getId()))
                                 .tranid(gidTag + "-" + matchShort + "-win-" + winnerShort)
                                 .build()
                 );
@@ -1167,7 +1172,7 @@ public class GameServiceImpl implements GameService {
                                 .win(runnerUpPrize)
                                 .gameType("win")
                                 .ttype(1)
-                                .roundid(match.getId().toString())
+                                .roundid(formatTableId(match.getId()))
                                 .tranid(gidTag + "-" + matchShort + "-win2-" + runnerShort)
                                 .build()
                 );
@@ -1471,8 +1476,7 @@ public class GameServiceImpl implements GameService {
                     : bet.negate().setScale(2, RoundingMode.HALF_UP);
 
             String roomName = room != null && room.getName() != null ? room.getName() : "Classic";
-            String rawId = match.getId().toString().replace("-", "").toUpperCase(Locale.ROOT);
-            String roundId = "SL-" + rawId.substring(0, Math.min(6, rawId.length()));
+            String roundId = formatTableId(match.getId());
 
             history.add(MatchHistoryItemDto.builder()
                     .matchId(match.getId())
@@ -1520,7 +1524,7 @@ public class GameServiceImpl implements GameService {
                             ctx.userId(),
                             ctx.extsess(),
                             entryFee,
-                            matchId.toString(),
+                            formatTableId(matchId),
                             gidTag + "-" + matchShort + "-adminrefund-" + pShort
                     );
                 }
